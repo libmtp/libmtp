@@ -1320,7 +1320,7 @@ ptp_usb_senddata (PTPParams* params, PTPContainer* ptp,
 	LIBMTP_USB_DEBUG("SEND DATA PHASE\n");
 
 	/* build appropriate USB container */
-	usbdata.length	= htod32(PTP_USB_BULK_HDR_LEN+size);
+	usbdata.length	= htod32((size >= 0xFFFFFFFFULL - PTP_USB_BULK_HDR_LEN) ? 0xFFFFFFFFU : (uint32_t)(PTP_USB_BULK_HDR_LEN + size));
 	usbdata.type	= htod16(PTP_USB_CONTAINER_DATA);
 	usbdata.code	= htod16(ptp->Code);
 	usbdata.trans_id= htod32(ptp->Transaction_ID);
