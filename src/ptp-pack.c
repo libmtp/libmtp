@@ -530,13 +530,14 @@ ptp_unpack_PTPTIME (const char *str) {
 	return mktime (&tm);
 }
 
-static inline void
+static inline int
 ptp_unpack_OI (PTPParams *params, const unsigned char* data, PTPObjectInfo *oi, unsigned int len)
 {
 	char *capture_date;
 
-	if (!data || len < PTP_oi_filenamelen + 5)
-		return;
+	/* the fixed fields; the strings after them are checked as they are unpacked */
+	if (!data || len < PTP_oi_filenamelen)
+		return 0;
 
 	oi->Filename = oi->Keywords = NULL;
 
@@ -547,7 +548,7 @@ ptp_unpack_OI (PTPParams *params, const unsigned char* data, PTPObjectInfo *oi, 
 	oi->ObjectSize           = dtoh32a(data + PTP_oi_ObjectSize);
 
 	/* Stupid Samsung Galaxy developers emit a 64bit objectcompressedsize */
-	if ((data[PTP_oi_filenamelen] == 0) && (data[PTP_oi_filenamelen+4] != 0)) {
+	if ((len > PTP_oi_filenamelen + 4) && (data[PTP_oi_filenamelen] == 0) && (data[PTP_oi_filenamelen+4] != 0)) {
 		ptp_debug (params, "objectsize 64bit detected!");
 		params->ocs64 = 1;
 		data += 4;
@@ -576,6 +577,7 @@ ptp_unpack_OI (PTPParams *params, const unsigned char* data, PTPObjectInfo *oi, 
 	ptp_unpack_string(params, data, &offset, len, &capture_date);
 	oi->ModificationDate = ptp_unpack_PTPTIME(capture_date);
 	free(capture_date);
+	return 1;
 }
 
 /* Custom Type Value Assignment (without Length) macro frequently used below */
@@ -737,6 +739,54 @@ ptp_unpack_DPD (PTPParams *params, const unsigned char* data, PTPDevicePropDesc 
 outofmemory:
 	ptp_free_devicepropdesc(dpd);
 	return 0;
+}
+
+/* Fujifilm GetDeviceInfo (0x902b) data: a uint32 count, then per property a
+ * uint32 length followed by that property's DevicePropDesc.
+ *
+ * Returns the number of property codes stored in a newly allocated *props,
+ * which the caller frees; *props is NULL when that number is 0. The walk stops
+ * at the first entry that does not fit or does not parse. It advances by the
+ * bytes ptp_unpack_DPD used, as the original walk did, so it does not matter
+ * whether a camera counts the length field itself in that length. */
+static inline unsigned int
+ptp_unpack_Fuji_DeviceProps (PTPParams *params, const unsigned char *data, unsigned int size, uint16_t **props)
+{
+	unsigned int	nums, i, n = 0, offset = 0;
+
+	*props = NULL;
+	if (!data || size < 4)
+		return 0;
+	nums = dtoh32o(data, offset);
+	/* every entry needs at least its 4 byte length, so clamp a garbage
+	 * count to what the reply can hold before allocating */
+	if (nums > (size - offset) / 4)
+		nums = (size - offset) / 4;
+	if (!nums)
+		return 0;
+	*props = calloc(nums, sizeof(uint16_t));
+	if (!*props)
+		return 0;
+	for (i = 0; i < nums && size - offset >= 4; i++) {
+		PTPDevicePropDesc	dpd;
+		unsigned int		dsize = dtoh32o(data, offset);
+		uint32_t		used = 0;
+
+		if (dsize > size - offset)
+			dsize = size - offset;
+		/* ptp_unpack_DPD reads from the start of the buffer it is given,
+		 * so pass this entry's descriptor rather than the whole reply */
+		if (!ptp_unpack_DPD(params, data + offset, &dpd, dsize, &used))
+			break;
+		(*props)[n++] = dpd.DevicePropCode;
+		ptp_free_devicepropdesc(&dpd);
+		offset += used;
+	}
+	if (!n) {
+		free (*props);
+		*props = NULL;
+	}
+	return n;
 }
 
 /* Device Property pack/unpack */
@@ -1261,7 +1311,10 @@ _compare_func(const void* x, const void *y) {
 	const MTPObjectProp *px = x;
 	const MTPObjectProp *py = y;
 
-	return px->ObjectHandle - py->ObjectHandle;
+	/* not just the difference, it doesn't fit into an int */
+	if (px->ObjectHandle < py->ObjectHandle)
+		return -1;
+	return px->ObjectHandle > py->ObjectHandle;
 }
 
 static inline int
@@ -1339,6 +1392,11 @@ ptp_unpack_canon_event (PTPParams *params, const unsigned char* data, PTPContain
 		return;
 	memset(ec,0,sizeof(*ec));
 
+	/* the length, type, code and transaction id */
+	if (len < PTP_ec_Param1) {
+		ptp_debug (params, "canon event container too short (%d bytes)", len);
+		return;
+	}
 	length = dtoh32a(data + PTP_ec_Length);
 	if (length > len) {
 		ptp_debug (params, "length %d in container, but data only %d bytes?!", length, len);
@@ -1567,6 +1625,7 @@ ptp_unpack_EOS_ImageFormat (PTPParams* params, const unsigned char** data, unsig
 		t2 = dtoh32o (d, offset);
 		s2 = dtoh32o (d, offset);
 		c2 = dtoh32o (d, offset);
+		*size -= 3*sizeof(uint32_t);
 	}
 
 	*data += offset;
@@ -1755,6 +1814,7 @@ ptp_unpack_EOS_CustomFuncEx (PTPParams* params, const unsigned char** data, unsi
 		return strdup("malloc failed");
 
 	p = str;
+	*p = '\0'; /* in case there are no values */
 	for (i=0; i < n; ++i)
 		p += sprintf(p, "%x,", dtoh32a( *data + 4*i ));
 	return str;
@@ -1813,6 +1873,13 @@ ptp_pack_EOS_CustomFuncEx (PTPParams* params, unsigned char* data, char* str)
 #define PTP_cee_OA64_2ndOID	0x28
 #define PTP_cee_OA64_Name	0x2c	/* OK */
 
+/* for PTP_EC_CANON_EOS_ObjectAddedEx64LFN (seen on the EOS R5 Mark II):
+ * same fields as ObjectAddedEx64 up to 0x2c (with a real 64 bit size),
+ * then a 32 bit date (camera local time) and the filename as a PTP string
+ * (UCS-2, long file names). */
+#define PTP_cee_OA64L_Date	0x2c
+#define PTP_cee_OA64L_Name	0x30
+
 /* for PTP_EC_CANON_EOS_ObjectAddedNew */
 #define PTP_cee_OAN_OFC		0x0c
 #define PTP_cee_OAN_Size	0x14
@@ -1859,6 +1926,23 @@ _lookup_or_allocate_canon_prop(PTPParams *params, uint32_t dpc)
 			ptp_debug(params, "buffer overflow in PTP_CANON_SET_INFO, complete msg is: "	\
 					MSG, ##__VA_ARGS__);						\
 	} while (0)
+
+/* strdup() of a string of at most maxlen bytes, which might lack its terminator */
+static char *
+_eos_strndup (const unsigned char *s, unsigned int maxlen)
+{
+	unsigned int	len = 0;
+	char		*str;
+
+	while ((len < maxlen) && s[len])
+		len++;
+	str = malloc (len + 1);
+	if (!str)
+		return NULL;
+	memcpy (str, s, len);
+	str[len] = '\0';
+	return str;
+}
 
 static inline int
 ptp_unpack_EOS_events (PTPParams *params, const unsigned char* data, unsigned int datasize, PTPCanonEOSEvents *events)
@@ -1952,7 +2036,7 @@ ptp_unpack_EOS_events (PTPParams *params, const unsigned char* data, unsigned in
 			e[i].u.object.ParentObject  = dtoh32a(curdata + PTP_cee_OA_Parent);
 			e[i].u.object.ObjectFormat  = dtoh16a(curdata + PTP_cee_OA_OFC);
 			e[i].u.object.ObjectSize    = dtoh32a(curdata + PTP_cee_OA_Size);
-			e[i].u.object.Filename      = strdup(((char*)curdata + PTP_cee_OA_Name));
+			e[i].u.object.Filename      = _eos_strndup(curdata + PTP_cee_OA_Name, size - PTP_cee_OA_Name);
 
 			ptp_debug (params, "%s objectinfo %s: handle %08x, parent %08x, ofc %04x, size %ld, filename %s",
 			           prefix, ec == PTP_EC_CANON_EOS_ObjectAddedEx ? "added" : "changed",
@@ -1970,11 +2054,42 @@ ptp_unpack_EOS_events (PTPParams *params, const unsigned char* data, unsigned in
 			e[i].u.object.ParentObject  = dtoh32a(curdata + PTP_cee_OA64_Parent);
 			e[i].u.object.ObjectFormat  = dtoh16a(curdata + PTP_cee_OA64_OFC);
 			e[i].u.object.ObjectSize    = dtoh32a(curdata + PTP_cee_OA64_Size);	/* FIXME: might be 64bit now */
-			e[i].u.object.Filename      = strdup(((char*)curdata + PTP_cee_OA64_Name));
+			e[i].u.object.Filename      = _eos_strndup(curdata + PTP_cee_OA64_Name, size - PTP_cee_OA64_Name);
 			ptp_debug (params, "%s objectinfo added: handle %08x, parent %08x, ofc %04x, size %ld, filename %s",
 			           prefix, e[i].u.object.Handle, e[i].u.object.ParentObject, e[i].u.object.ObjectFormat,
 			           e[i].u.object.ObjectSize, e[i].u.object.Filename);
 			break;
+		case PTP_EC_CANON_EOS_ObjectAddedEx64LFN: {
+/*
+   EOS R5 Mark II, JPEG "_K8A0597.JPG" on the SD card (75 bytes):
+   0x00: 4b 00 00 00  b6 c1 00 00  a2 4a 38 a3  01 00 02 00   size, code, handle, storage
+   0x10: 01 38 00 00  00 00 00 00  20 00 00 00  63 68 2d 01   ofc, ?, ?, size (64 bit) ...
+   0x20: 00 00 00 00  00 00 38 a3  a0 4a 38 a3  ae af 05 6b   ... size, parent, 2nd oid, date
+   0x30: 0d 5f 00 4b  00 38 00 ...  4a 00 50 00  47 00 00 00  name as PTP string
+*/
+			uint32_t	offset = PTP_cee_OA64L_Name;
+			char		*name = NULL;
+
+			if (size < PTP_cee_OA64L_Name+1) {
+				ptp_debug (params, "%s size %d is smaller than %d", prefix, size, PTP_cee_OA64L_Name+1);
+				break;
+			}
+			if (!ptp_unpack_string(params, curdata, &offset, size, &name)) {
+				ptp_debug (params, "%s objectinfo added 64lfn: filename does not fit in size %d", prefix, size);
+				break;
+			}
+			e[i].type = PTP_EOSEvent_ObjectAdded;
+			e[i].u.object.Handle        = dtoh32a(curdata + PTP_cee_OA64_Handle);
+			e[i].u.object.StorageID     = dtoh32a(curdata + PTP_cee_OA64_StorageID);
+			e[i].u.object.ParentObject  = dtoh32a(curdata + PTP_cee_OA64_Parent);
+			e[i].u.object.ObjectFormat  = dtoh16a(curdata + PTP_cee_OA64_OFC);
+			e[i].u.object.ObjectSize    = dtoh64a(curdata + PTP_cee_OA64_Size);
+			e[i].u.object.Filename      = name;
+			ptp_debug (params, "%s objectinfo added 64lfn: handle %08x, parent %08x, ofc %04x, size %lu, filename %s",
+			           prefix, e[i].u.object.Handle, e[i].u.object.ParentObject, e[i].u.object.ObjectFormat,
+			           (unsigned long)e[i].u.object.ObjectSize, e[i].u.object.Filename);
+			break;
+		}
 		case PTP_EC_CANON_EOS_RequestObjectTransfer:
 		case PTP_EC_CANON_EOS_RequestObjectTransfer64:
 			if (size < PTP_cee_OI_Name+1) {
@@ -1987,7 +2102,7 @@ ptp_unpack_EOS_events (PTPParams *params, const unsigned char* data, unsigned in
 			e[i].u.object.ObjectFormat  = dtoh16a(curdata + PTP_cee_OI_OFC);
 			e[i].u.object.ParentObject  = 0; /* check, but use as marker */
 			e[i].u.object.ObjectSize    = dtoh32a(curdata + PTP_cee_OI_Size);
-			e[i].u.object.Filename      = strdup(((char*)curdata + PTP_cee_OI_Name));
+			e[i].u.object.Filename      = _eos_strndup(curdata + PTP_cee_OI_Name, size - PTP_cee_OI_Name);
 
 			ptp_debug (params, "%s request object transfer: handle %08x, ofc %04x, size %ld, filename %s",
 			           prefix, e[i].u.object.Handle, e[i].u.object.ObjectFormat,
@@ -2050,6 +2165,10 @@ ptp_unpack_EOS_events (PTPParams *params, const unsigned char* data, unsigned in
 			dpd->FORM.Enum.NumberOfValues = dpd_count;
 			free (dpd->FORM.Enum.SupportedValue);
 			dpd->FORM.Enum.SupportedValue = calloc (dpd_count, sizeof (PTPPropValue));
+			if (!dpd->FORM.Enum.SupportedValue) {
+				dpd->FORM.Enum.NumberOfValues = 0;
+				break;
+			}
 
 			switch (dpc) {
 			case PTP_DPC_CANON_EOS_ImageFormat:
@@ -2193,6 +2312,8 @@ ptp_unpack_EOS_events (PTPParams *params, const unsigned char* data, unsigned in
 			case PTP_DPC_CANON_EOS_OneShotRawOn:
 			case PTP_DPC_CANON_EOS_FlashChargingState:
 			case PTP_DPC_CANON_EOS_MovieServoAF:
+			case PTP_DPC_CANON_EOS_SilentShutterSetting:
+			case PTP_DPC_CANON_EOS_ShutterType:
 			case PTP_DPC_CANON_EOS_MultiAspect:
 			case PTP_DPC_CANON_EOS_EVFOutputDevice:
 			case PTP_DPC_CANON_EOS_FocusMode:
@@ -2248,6 +2369,10 @@ ptp_unpack_EOS_events (PTPParams *params, const unsigned char* data, unsigned in
 			case PTP_DPC_CANON_EOS_WhiteBalanceAdjustA:
 			case PTP_DPC_CANON_EOS_WhiteBalanceAdjustB:
 				dpd->DataType = PTP_DTC_INT32;
+				break;
+			/* struct of 32bit words, the first one is the struct size in bytes */
+			case PTP_DPC_CANON_EOS_FocusShiftSetting:
+				dpd->DataType = PTP_DTC_AINT32;
 				break;
 			/* unknown props, listed from dump.... all 16 bit, but vals might be smaller */
 			case PTP_DPC_CANON_EOS_DPOFVersion:
@@ -2351,6 +2476,19 @@ ptp_unpack_EOS_events (PTPParams *params, const unsigned char* data, unsigned in
 				ptp_debug (params, INDENT "prop %x value == '%s' (str)", dpc, dpd->CurrentValue.str);
 				break;
 			}
+			case PTP_DTC_AINT32:
+				ptp_free_propvalue (dpd->DataType, &dpd->DefaultValue);
+				ptp_free_propvalue (dpd->DataType, &dpd->CurrentValue);
+				dpd->CurrentValue.a.count = xsize / sizeof(uint32_t);
+				dpd->CurrentValue.a.v = calloc (dpd->CurrentValue.a.count, sizeof(dpd->CurrentValue.a.v[0]));
+				if (!dpd->CurrentValue.a.v)
+					dpd->CurrentValue.a.count = 0;
+				for (j=0;j<dpd->CurrentValue.a.count;j++) {
+					dpd->CurrentValue.a.v[j].i32 = dtoh32a(xdata+j*4);
+					ptp_debug (params, INDENT "prop %x value[%2d] == %d (i32)", dpc, j, dpd->CurrentValue.a.v[j].i32);
+				}
+				duplicate_PropertyValue (&dpd->CurrentValue, &dpd->DefaultValue, dpd->DataType);
+				break;
 			default:
 				/* debug is printed in switch above this one */
 				break;
@@ -2468,6 +2606,8 @@ static unsigned int olcsizes[0x15][13] = {
 				if (olcsizes[olcver][j] != cursize) {
 					ptp_debug (params, "%s mask 0x%04x entry truncated (%d bytes), olcsizes table (%d bytes) wrong?",
 					           prefix, curmask, cursize, olcsizes[olcver][j]);
+					/* the entries are decoded assuming the full size, stop here */
+					break;
 				}
 				ptp_debug (params, "event %3d:%04x: (olcmask) %d bytes: %s", i, curmask, cursize,
 				           ptp_bytes2str(curdata + curoff, cursize, "%02x "));
@@ -2604,6 +2744,11 @@ static unsigned int olcsizes[0x15][13] = {
 			break;
 		}
 		case PTP_EC_CANON_EOS_CameraStatusChanged:
+			/* the 32 bit value of the event */
+			if (size < 12) {
+				ptp_debug (params, "%s size %d is smaller than %d", prefix, size, 12);
+				break;
+			}
 			e[i].type = PTP_EOSEvent_CameraStatus;
 			e[i].u.status =  dtoh32a(curdata+8);
 			ptp_debug (params, "%s CameraStatusChanged (size %d) = %d", prefix, size, dtoh32a(curdata+8));
@@ -2614,36 +2759,71 @@ static unsigned int olcsizes[0x15][13] = {
 				ptp_debug (params, "%s EOS event list null terminator is expected to have size 8 instead of %d", prefix, size);
 			break;
 		case PTP_EC_CANON_EOS_BulbExposureTime:
+			/* the 32 bit value of the event */
+			if (size < 12) {
+				ptp_debug (params, "%s size %d is smaller than %d", prefix, size, 12);
+				break;
+			}
 			e[i].type = PTP_EOSEvent_Unknown;
 			PTP_CANON_SET_INFO(e[i], "BulbExposureTime %u",  dtoh32a(curdata+8));
 			ptp_debug (params, "%s %s", prefix, e[i].u.info);
 			break;
 		case PTP_EC_CANON_EOS_CTGInfoCheckComplete: /* some form of storage catalog ? */
+			/* the 32 bit value of the event */
+			if (size < 12) {
+				ptp_debug (params, "%s size %d is smaller than %d", prefix, size, 12);
+				break;
+			}
 			e[i].type = PTP_EOSEvent_Unknown;
 			PTP_CANON_SET_INFO(e[i], "CTGInfoCheckComplete 0x%08x",  dtoh32a(curdata+8));
 			ptp_debug (params, "%s %s", prefix, e[i].u.info);
 			break;
 		case PTP_EC_CANON_EOS_StorageStatusChanged:
+			/* the 32 bit value of the event */
+			if (size < 12) {
+				ptp_debug (params, "%s size %d is smaller than %d", prefix, size, 12);
+				break;
+			}
 			e[i].type = PTP_EOSEvent_Unknown;
 			PTP_CANON_SET_INFO(e[i], "StorageStatusChanged 0x%08x",  dtoh32a(curdata+8));
 			ptp_debug (params, "%s %s", prefix, e[i].u.info);
 			break;
 		case PTP_EC_CANON_EOS_StorageInfoChanged:
+			/* the 32 bit value of the event */
+			if (size < 12) {
+				ptp_debug (params, "%s size %d is smaller than %d", prefix, size, 12);
+				break;
+			}
 			e[i].type = PTP_EOSEvent_Unknown;
 			PTP_CANON_SET_INFO(e[i], "StorageInfoChanged 0x%08x",  dtoh32a(curdata+8));
 			ptp_debug (params, "%s %s", prefix, e[i].u.info);
 			break;
 		case PTP_EC_CANON_EOS_StoreAdded:
+			/* the 32 bit value of the event */
+			if (size < 12) {
+				ptp_debug (params, "%s size %d is smaller than %d", prefix, size, 12);
+				break;
+			}
 			e[i].type = PTP_EOSEvent_Unknown;
 			PTP_CANON_SET_INFO(e[i], "StoreAdded 0x%08x",  dtoh32a(curdata+8));
 			ptp_debug (params, "%s %s", prefix, e[i].u.info);
 			break;
 		case PTP_EC_CANON_EOS_StoreRemoved:
+			/* the 32 bit value of the event */
+			if (size < 12) {
+				ptp_debug (params, "%s size %d is smaller than %d", prefix, size, 12);
+				break;
+			}
 			e[i].type = PTP_EOSEvent_Unknown;
 			PTP_CANON_SET_INFO(e[i], "StoreRemoved 0x%08x",  dtoh32a(curdata+8));
 			ptp_debug (params, "%s %s", prefix, e[i].u.info);
 			break;
 		case PTP_EC_CANON_EOS_ObjectRemoved:
+			/* the 32 bit value of the event */
+			if (size < 12) {
+				ptp_debug (params, "%s size %d is smaller than %d", prefix, size, 12);
+				break;
+			}
 			e[i].type = PTP_EOSEvent_ObjectRemoved;
 			e[i].u.object.Handle = dtoh32a(curdata+8);
 			ptp_debug (params, "%s object %08x removed", prefix, dtoh32a(curdata+8));
@@ -2723,6 +2903,10 @@ ptp_unpack_Nikon_EC (PTPParams *params, const unsigned char* data, unsigned int 
 		return;
 
 	*ec = calloc((*cnt), sizeof(PTPContainer));
+	if (!*ec) {
+		*cnt = 0;
+		return;
+	}
 
 	for (i=0;i<*cnt;i++) {
 		memset(&(*ec)[i],0,sizeof(PTPContainer));
@@ -2755,6 +2939,10 @@ ptp_unpack_Nikon_EC_EX (PTPParams *params, const unsigned char* data, unsigned i
 		return 1;
 
 	*ec = calloc((*cnt), sizeof(PTPContainer));
+	if (!*ec) {
+		*cnt = 0;
+		return 0;
+	}
 	offset = 4;
 
 	for (i=0;i<*cnt;i++) {
@@ -2979,6 +3167,13 @@ ptp_unpack_ptp11_manifest (
 	if (!data || datalen < 8)
 		return 0;
 	numberoifs = dtoh64o(data, offset);
+	/* every entry takes at least 34 bytes plus two (empty) strings, so a
+	 * count the data cannot hold is bogus; checking it before allocating
+	 * also keeps it from being truncated to a smaller size_t */
+	if (numberoifs > (datalen - offset) / (34 + 2)) {
+		ptp_debug (params, "manifest claims %llu entries, but has only %u bytes", (unsigned long long)numberoifs, datalen);
+		return 0;
+	}
 	xoifs = calloc(numberoifs, sizeof(PTPObjectFilesystemInfo));
 	if (!xoifs)
 		return 0;
@@ -3057,8 +3252,8 @@ static inline int
 ptp_unpack_StreamInfo (PTPParams *params, const unsigned char *data, PTPStreamInfo *si, unsigned int size)
 {
 	uint32_t offset = 0;
-	if (!data) return PTP_RC_GeneralError;
-	if (size < 36) return PTP_RC_GeneralError;
+	if (!data) return 0;
+	if (size < 36) return 0;
 
 	si->DatasetSize      = dtoh64o(data, offset);
 	si->TimeResolution   = dtoh64o(data, offset);
@@ -3067,5 +3262,5 @@ ptp_unpack_StreamInfo (PTPParams *params, const unsigned char *data, PTPStreamIn
 	si->PacketHeaderSize = dtoh32o(data, offset);
 	si->PacketMaxSize    = dtoh32o(data, offset);
 	si->PacketAlignment  = dtoh32o(data, offset);
-	return PTP_RC_OK;
+	return 1;
 }

@@ -336,6 +336,22 @@ typedef struct _PTPIPHeader PTPIPHeader;
 #define PTP_OC_CANON_PairingComplete		0x9035
 #define PTP_OC_CANON_GetWirelessMAXChannel	0x9036
 
+/* Event procedure (service) interface, names from Magic Lantern's ptpcam
+ * (tools/ptpcam/ptp-eos-oc.h). The EOS R50, M50 Mark II and M6 Mark II
+ * list 0x9060, not 0x9052/0x9053. */
+#define PTP_OC_CANON_InitiateEventProc0		0x9050
+#define PTP_OC_CANON_TerminateEventProc_051	0x9051
+#define PTP_OC_CANON_ExecuteEventProc		0x9052
+#define PTP_OC_CANON_GetEventProcReturnData	0x9053
+#define PTP_OC_CANON_IsEventProcRunning		0x9057
+#define PTP_OC_CANON_QuerySizeOfTransparentMemory	0x9058
+#define PTP_OC_CANON_LoadTransparentMemory	0x9059
+#define PTP_OC_CANON_SaveTransparentMemory	0x905A
+#define PTP_OC_CANON_QuickLoadTransparentMemory	0x905B
+#define PTP_OC_CANON_InitiateEventProc1		0x905C
+#define PTP_OC_CANON_TerminateEventProc_05D	0x905D
+#define PTP_OC_CANON_IsNeoKabotanProcMode	0x9060
+
 #define PTP_OC_CANON_GetWebServiceSpec		0x9068 /* no args */
 /* data returned:
 0000  1e 00 00 00 02 00 68 90-1a 00 00 00 00 01 08 00  ......h.........
@@ -509,12 +525,19 @@ typedef struct _PTPIPHeader PTPIPHeader;
 #define PTP_OC_CANON_EOS_ClickWB		0x9157 /* 2 args: x,y */
 #define PTP_OC_CANON_EOS_Zoom			0x9158 /* 1 arg: zoom */
 #define PTP_OC_CANON_EOS_ZoomPosition		0x9159 /* 2 args: x,y */
-#define PTP_OC_CANON_EOS_SetLiveAfFrame		0x915A /* sends data? */
+/* 915a: no args, 28 bytes of data accepted by the EOS R50, all uint32:
+ * count (1), two values of unknown meaning, then x, y (the centre of the
+ * frame), width, height in sensor pixels. The R50 moves the AF frame there
+ * and ignores width and height. */
+#define PTP_OC_CANON_EOS_SetLiveAfFrame		0x915A
 #define PTP_OC_CANON_EOS_TouchAfPosition	0x915B /* 3 args: type,x,y */
 #define PTP_OC_CANON_EOS_SetLvPcFlavoreditMode	0x915C /* 1 arg */
 #define PTP_OC_CANON_EOS_SetLvPcFlavoreditParam	0x915D /* 1 arg */
 #define PTP_OC_CANON_EOS_RequestSensorCleaning	0x915E /* 1 arg? */
 #define PTP_OC_CANON_EOS_AfCancel		0x9160
+/* 9162, 9163, 91ae, 91af: names from miniPtp (ptp.yml) */
+#define PTP_OC_CANON_EOS_CatchSubject		0x9162 /* no args? */
+#define PTP_OC_CANON_EOS_RequestAutoDetectOfFlicker	0x9163 /* no args? */
 #define PTP_OC_CANON_EOS_SetManipulationToggleImageSide	0x9166
 #define PTP_OC_CANON_EOS_GetLensSerialNumHistory	0x9167
 #define PTP_OC_CANON_EOS_SetImageRecoveryDataEx	0x916B
@@ -546,6 +569,8 @@ typedef struct _PTPIPHeader PTPIPHeader;
 #define PTP_OC_CANON_EOS_GetObjectURL		0x91AB
 #define PTP_OC_CANON_EOS_SetCAssistMode		0x91AC
 #define PTP_OC_CANON_EOS_GetCAssistPresetThumb	0x91AD
+#define PTP_OC_CANON_EOS_GetCCAPIMode		0x91AE
+#define PTP_OC_CANON_EOS_SetCCAPIMode		0x91AF /* 1 arg: mode? */
 #define PTP_OC_CANON_EOS_SendWifiSetting	0x91B1
 #define PTP_OC_CANON_EOS_SendWifiDetailSetting	0x91B2
 #define PTP_OC_CANON_EOS_SetFELock		0x91B9
@@ -654,6 +679,8 @@ typedef struct _PTPIPHeader PTPIPHeader;
 #define PTP_OC_NIKON_GetObjectsMetaData		0x9434
 #define PTP_OC_NIKON_ChangeApplicationMode	0x9435
 #define PTP_OC_NIKON_ResetMenu			0x9436
+
+#define PTP_OC_NIKON_GetVendorCodes		0x9439
 
 
 /* From Nikon V1 Trace */
@@ -814,42 +841,43 @@ typedef struct _PTPIPHeader PTPIPHeader;
 
 /* Olympus OMD series commands */
 #define PTP_OC_OLYMPUS_OMD_Capture			0x9481
+#define PTP_OC_OLYMPUS_GetDateTime			0x9482
+#define PTP_OC_OLYMPUS_OMD_MagnifyLiveViewPoint		0x9483	/* Capture UI 0x03; start/set magnify LV point */
 #define PTP_OC_OLYMPUS_GetLiveViewImage			0x9484	/* liveview */
 #define PTP_OC_OLYMPUS_OMD_GetImage			0x9485	/* gets an JPEG image (from the capture? SDRAM style?) */
-#define PTP_OC_OLYMPUS_OMD_ChangedProperties		0x9486
-#define PTP_OC_OLYMPUS_OMD_MFDrive			0x9487
-#define PTP_OC_OLYMPUS_OMD_SetProperties		0x9489 /* Sends to the device a PTP list of all 16 bit device properties , count 32bit, then 16bit vals */
-/* 948C: Record Video? */
-/* 9482: Set One Touch WB Gain */
-/* 9483: Set / Start Magnifying Live View Point */
-/* 9488: Change Magnifying Live View Area */
-/* 9493: Start Driving Zoom Lens For Direction / Focal Length  / Stop Driving zoom
- * start direction: 		x1=1,x2=0,x3= STEPS?, x4=1 or 2 (near / far ? )
- * start to focallength:	x1=1,x2=3,x3= VALUE? ,x4=4 (potentially more)
- * stop:  			x1=2,x2=0,x3=0,x4=0
- * unclear:			x1=4,x2=0,x3=0,x4=0
- */
-/* 9495: Set / Clear Auto Focus Point? */
-/* 94a0: Set / Clear Auto Exposure Point? */
-/* 94b7 or 94bf: Set Focus Adjust Pulse */
-/* 94A1: Detect One Touch WB Gain */
+#define PTP_OC_OLYMPUS_OMD_ChangedProperties		0x9486	/* heavy poll (~42 propdescs) */
+#define PTP_OC_OLYMPUS_OMD_MFDrive			0x9487	/* also Capture focusAdjustWithDirection:amount: */
+#define PTP_OC_OLYMPUS_OMD_MagnifyLiveViewArea		0x9488	/* Move zoom area: 1=up, 2=down, 3=left, 4=right. */
+#define PTP_OC_OLYMPUS_OMD_SetProperties		0x9489 /* Read the 9486 property list: UINT32 count, then UINT16 codes. */
+#define PTP_OC_OLYMPUS_OMD_PollProperties		0x948A	/* light poll (~15 propdescs); Workspace idle with 9486 */
+#define PTP_OC_OLYMPUS_OMD_SetProperties2		0x948B	/* Read the 948A property list: UINT32 count, then UINT16 codes. */
+#define PTP_OC_OLYMPUS_OMD_OpticalZoomDrive		0x948D	/* Capture opticalZoomDriveWithAction:… (UI 0x0E) */
+#define PTP_OC_OLYMPUS_OMD_MovieRecButton		0x948C	/* 1 press, 0 release; toggles recording */
+#define PTP_OC_OLYMPUS_OMD_GetPartialDirectStoreImage      0x9493 /* identifier, offset, length, clearBuffer */
+/* 9494 remains unresolved. */
+#define PTP_OC_OLYMPUS_OMD_GetDirectStoreImageInfo        0x9495
+#define PTP_OC_OLYMPUS_OMD_GetSaveFolderNumbers           0x94A0 /* list kind 1/2 */
+#define PTP_OC_OLYMPUS_OMD_GetObjectInfoEx                0x94D9 /* ObjectInfo with UINT64 object size */
+#define PTP_OC_OLYMPUS_OMD_GetPartialObjectEx             0x94DA /* handle, offset, length, 0, 0 observed */
+#define PTP_OC_OLYMPUS_OMD_GetSaveFolderSuffix            0x94DC
+/* 94A1: Detect One Touch WB Gain (Capture UI 0x18) */
+#define PTP_OC_OLYMPUS_OMD_DetectOneTouchWB		0x94A1
 /* 94A2: AdjustLevelGauge? */
 /* 94A4: Get Direct Item Buffer */
 /* 94A5: Get Direct Item Info */
-/* 94B7: Get Recording Folder List? */
-/* 94BA / 94a1: Pixel Mapping? */
+/* 94B7: Get Recording Folder List? / Focus Adjust Pulse? */
 /* 94ba: TransferModeStartStop */
 /* 94bb: Get Un Transfer List */
 /* 94bc: GetLocalObject info? */
 /* 94bd: GetLocalObject? */
 /* 94be: delete local object? */
-/* 94c0 / 94b9 : Set Comment String */
-/* 94bf: Set Connect Pc Info? */
-/* 94c0: Get Connect Pc Info? */
-/* 94c1: Clear Connect Pc Info? */
-/* 94c4: Get Camera Af Target Frames? */
-/* 94c3: Start Station Mode */
-/* 94c3: End Station Mode */
+#define PTP_OC_OLYMPUS_OMD_SetConnectPcInfo		0x94BF	/* Capture setConnectPCInfo (UI 0x1A) */
+#define PTP_OC_OLYMPUS_OMD_GetConnectPcInfo		0x94C0	/* Capture getConnectPCInfoAtIndex (UI 0x1B) */
+#define PTP_OC_OLYMPUS_OMD_ClearConnectPcInfo		0x94C1	/* Capture clearConnectPCInfoAtIndex (UI 0x1C) */
+#define PTP_OC_OLYMPUS_OMD_GetOTWBKelvin			0x94C2	/* Capture getOTWBKelvin (UI 0x1D) */
+/* 94c4: Get Camera Af Target Frames? (Capture UI 0x1E) */
+#define PTP_OC_OLYMPUS_OMD_GetAFTargetFrames		0x94C4
+/* 94c3: Start/End Station Mode */
 /* 911c: Get Firmware Update Mode? */
 /* 9121: Firmware Check? */
 /* 9122: Get Firmware Status? */
@@ -871,7 +899,6 @@ typedef struct _PTPIPHeader PTPIPHeader;
 #define PTP_OC_OLYMPUS_GetDeviceInfo			0x9301
 #define PTP_OC_OLYMPUS_OpenSession			0x9302
 #define PTP_OC_OLYMPUS_SetDateTime			0x9402
-#define PTP_OC_OLYMPUS_GetDateTime			0x9482
 #define PTP_OC_OLYMPUS_SetCameraID			0x9501
 #define PTP_OC_OLYMPUS_GetCameraID			0x9581
 
@@ -946,6 +973,28 @@ typedef struct _PTPIPHeader PTPIPHeader;
 #define PTP_OC_LEICA_MagneticCalibration		0x9115
 #define PTP_OC_LEICA_GetViewFinderData			0x9116
 
+/* Leica device properties, identified by camera setting flip tests on a
+ * Q3 43 (firmware 4.1.1). Also marks what still exists on that model:
+ * 0x9001/0x9002 (image shuttle packed settings) answer Operation Not
+ * Supported there, and 0x9003 GetLensParameter only returns a static
+ * 101 byte lens identity blob ("APO-SUMMICRON 1:2/43 ASPH." followed
+ * by constants), with any passed argument ignored. */
+#define PTP_DPC_LEICA_ISOSpeed			0xd0ec	/* rw u32: configured ISO. 0 = Auto; enum is the Q3 ISO ladder incl. extended ISO 50/64/70/80 */
+#define PTP_DPC_LEICA_EffectiveISOSpeed		0xd610	/* ro u32: camera-selected ISO (covers Auto ISO), same ladder as 0xd0ec */
+#define PTP_DPC_LEICA_MeteredExposureTime	0xd60c	/* ro i32: metered exposure time, unit is 1/256th of a stop: T = 2^(-v/256) s */
+#define PTP_DPC_LEICA_AEExposureTime		0xd03c	/* rw i32: same unit as 0xd60c; in M mode tracks the set shutter speed, otherwise slews with ambient light. Readout counterpart: 0xd60e */
+#define PTP_DPC_LEICA_AEExposureTimeReadout	0xd60e	/* ro i32: readout of 0xd03c */
+#define PTP_DPC_LEICA_CropModeFocalLength	0xd21d	/* rw u32: digital crop mode in focal length equivalents, 43/60/75/90/120/150 on the Q3 43 */
+#define PTP_DPC_LEICA_SelfTimerDuration		0xd097	/* rw i32: self timer delay, 1 = 12 s, 3 = 2 s, 5 = 6 s, 7 = 30 s */
+#define PTP_DPC_LEICA_SelfTimer			0xd32d	/* rw i32: self timer armed, 0 = off, 1 = on */
+#define PTP_DPC_LEICA_WhiteBalanceColorTemp	0xd014	/* rw i32: color temperature in Kelvin, active with WhiteBalance 11 */
+#define PTP_DPC_LEICA_AFSubjectDetection	0xd0bf	/* rw i32: AF subject detection mode, see value list */
+#define PTP_DPC_LEICA_SceneMode		0xd09c	/* rw i32: scene mode, 0 = Auto, 12 = PASM, other values unobserved; 0xd212 moves in tandem */
+#define PTP_DPC_LEICA_LeicaLooks			0xd69c	/* ro i32: packed Leica Looks selection; 0xd69d moves in tandem, same value. Looks verified: 0x2000000f STD, 0x2000000c Vivid, 0x2000000d Natural, 0x20000010 Monochrom, 0x2000000b Monochrom High Contrast */
+#define PTP_DPC_LEICA_FileFormat		0xd004	/* rw i32: file format, 0 = DNG, 1 = DNG + JPG, 2 = JPG; the L-/M- flavor choice is not exposed */
+#define PTP_DPC_LEICA_ShootingState		0xd632	/* ro i32: aspect ratio / state, 0 = 4:3, 1 = 16:9, 3 = 3:2, 4 = 1:1, 7 = video */
+#define PTP_OC_LEICA_GetLensParameter2			0x9033	/* seen on Q3 43, unverified meaning */
+
 #define PTP_OC_PARROT_GetSunshineValues		0x9201
 #define PTP_OC_PARROT_GetTemperatureValues	0x9202
 #define PTP_OC_PARROT_GetAngleValues		0x9203
@@ -961,54 +1010,55 @@ typedef struct _PTPIPHeader PTPIPHeader;
 #define PTP_OC_PARROT_MagnetoCalibStatus	0x9212
 #define PTP_OC_PARROT_SendFirmwareUpdate	0x9213
 
-#define PTP_OC_PANASONIC_9101			0x9101
-#define PTP_OC_PANASONIC_OpenSession		0x9102	/* opensession (1 arg, seems to be storage id 0x00010001)*/
-#define PTP_OC_PANASONIC_CloseSession		0x9103	/* closesession (no arg) */
-#define PTP_OC_PANASONIC_9104			0x9104	/* get ext device id (1 arg?) */
+/* Panasonic opcodes */
+#define PTP_OC_PANASONIC_9101					0x9101
+#define PTP_OC_PANASONIC_OpenSession			0x9102	/* opensession (1 arg, seems to be storage id 0x00010001)*/
+#define PTP_OC_PANASONIC_CloseSession			0x9103	/* closesession (no arg) */
+#define PTP_OC_PANASONIC_9104					0x9104	/* get ext device id (1 arg?) */
 /* 9104 gets this data:
 0000  24 00 00 00 02 00 04 91-04 00 00 00 01 00 01 00  $...............
 0010  01 00 e1 07 10 00 00 00-00 00 00 00 00 00 00 00  ................
 0020  00 00 00 00            -                         ....
 */
 
-#define PTP_OC_PANASONIC_9107			0x9107	/* getsize? */
-#define PTP_OC_PANASONIC_ListProperty		0x9108
-#define PTP_OC_PANASONIC_9110			0x9110 	/* Get_Object infos */
-#define PTP_OC_PANASONIC_9112			0x9112 	/* Get Partial Object , 4 args */
-#define PTP_OC_PANASONIC_9113			0x9113 	/* Skip Objects Transfer , 1 arg */
+#define PTP_OC_PANASONIC_9107					0x9107	/* getsize? */
+#define PTP_OC_PANASONIC_ListProperty			0x9108
+#define PTP_OC_PANASONIC_9110					0x9110 	/* Get_Object infos */
+#define PTP_OC_PANASONIC_9112					0x9112 	/* Get Partial Object , 4 args */
+#define PTP_OC_PANASONIC_9113					0x9113 	/* Skip Objects Transfer , 1 arg */
 
-#define PTP_OC_PANASONIC_9401			0x9401
-#define PTP_OC_PANASONIC_GetProperty		0x9402
-#define PTP_OC_PANASONIC_SetProperty		0x9403
-#define PTP_OC_PANASONIC_InitiateCapture	0x9404	/* Rec Ctrl Release */
-#define PTP_OC_PANASONIC_9405			0x9405	/* Rec Ctrl AF AE */
-#define PTP_OC_PANASONIC_9406			0x9406	/* Setup Ctrl various functions: Format, Sensor Cleaning, Menu Save, firmware update? */
-#define PTP_OC_PANASONIC_9408			0x9408
-#define PTP_OC_PANASONIC_9409			0x9409	/* 1 arg */
-#define PTP_OC_PANASONIC_GetCaptureTarget	0x940A	/* 1 arg, e.g. 0x08000010 */
-#define PTP_OC_PANASONIC_SetCaptureTarget	0x940B	/* 1 arg, e.g. 0x08000010 */
-#define PTP_OC_PANASONIC_MovieRecControl	0x940C	/* 07000011 start, 07000012 stop, 0700013 still capture */
-#define PTP_OC_PANASONIC_PowerControl		0x940D	/* 1 arg: 0x0A000011 power off, 0x0a00012 device reset, 0x0a00013 device restart */
-#define PTP_OC_PANASONIC_PlayControl		0x940E	/* 2 arg? 0x05000011 current=0, next=1, prev=0xffffffff */
-#define PTP_OC_PANASONIC_PlayControlPlay	0x940F	/* 0x05000020 */
-#define PTP_OC_PANASONIC_9410			0x9410	/* Rec Ctrl Other */
-#define PTP_OC_PANASONIC_SetGPSDataInfo		0x9411
-#define PTP_OC_PANASONIC_Liveview		0x9412	/* 0d000010 start, 0d000011 stop */
-#define PTP_OC_PANASONIC_PollEvents		0x9414	/* ? 1 arg e.g 12000020 */
+#define PTP_OC_PANASONIC_9401					0x9401
+#define PTP_OC_PANASONIC_GetProperty			0x9402
+#define PTP_OC_PANASONIC_SetProperty			0x9403
+#define PTP_OC_PANASONIC_InitiateCapture		0x9404	/* Rec Ctrl Release */
+#define PTP_OC_PANASONIC_9405					0x9405	/* Rec Ctrl AF AE */
+#define PTP_OC_PANASONIC_9406					0x9406	/* Setup Ctrl various functions: Format, Sensor Cleaning, Menu Save, firmware update? */
+#define PTP_OC_PANASONIC_9408					0x9408
+#define PTP_OC_PANASONIC_9409					0x9409	/* 1 arg */
+#define PTP_OC_PANASONIC_GetCaptureTarget		0x940A	/* 1 arg, e.g. 0x08000010 */
+#define PTP_OC_PANASONIC_SetCaptureTarget		0x940B	/* 1 arg, e.g. 0x08000010 */
+#define PTP_OC_PANASONIC_MovieRecControl		0x940C	/* 07000011 start, 07000012 stop, 0700013 still capture */
+#define PTP_OC_PANASONIC_PowerControl			0x940D	/* 1 arg: 0x0A000011 power off, 0x0a00012 device reset, 0x0a00013 device restart */
+#define PTP_OC_PANASONIC_PlayControl			0x940E	/* 2 arg? 0x05000011 current=0, next=1, prev=0xffffffff */
+#define PTP_OC_PANASONIC_PlayControlPlay		0x940F	/* 0x05000020 */
+#define PTP_OC_PANASONIC_9410					0x9410	/* Rec Ctrl Other */
+#define PTP_OC_PANASONIC_SetGPSDataInfo			0x9411
+#define PTP_OC_PANASONIC_Liveview				0x9412	/* 0d000010 start, 0d000011 stop */
+#define PTP_OC_PANASONIC_PollEvents				0x9414	/* ? 1 arg e.g 12000020 */
 #define PTP_OC_PANASONIC_GetLiveViewParameters	0x9414	/* either all formats 0x0d800012 or current format 0x0d800011 */
 #define PTP_OC_PANASONIC_SetLiveViewParameters	0x9415	/* current format 0x0d800011 */
-#define PTP_OC_PANASONIC_ManualFocusDrive	0x9416	/* Rec Ctrl Mf Assist, Rec Ctrl Backup Req ... 1 arg */
+#define PTP_OC_PANASONIC_ManualFocusDrive		0x9416	/* Rec Ctrl Mf Assist, Rec Ctrl Backup Req ... 1 arg */
 
-#define PTP_OC_PANASONIC_ChangeEvent		0x9603	/* 2 args ... e.g. 0x4002, new (change object added event) */
-#define PTP_OC_PANASONIC_GetFromEventInfo	0x9605	/* 1 arg, e.g. 0x41000013 , 15c00021: setup exec menu save comp, 15c00022: setup exec pixel refresh comp */
-#define PTP_OC_PANASONIC_SendDataInfo		0x9606	/* no args? used during firmware update */
-#define PTP_OC_PANASONIC_StartSendData		0x9607	/* no args? used during firmware update */
+#define PTP_OC_PANASONIC_ChangeEvent			0x9603	/* 2 args ... e.g. 0x4002, new (change object added event) */
+#define PTP_OC_PANASONIC_GetFromEventInfo		0x9605	/* 1 arg, e.g. 0x41000013 , 15c00021: setup exec menu save comp, 15c00022: setup exec pixel refresh comp */
+#define PTP_OC_PANASONIC_SendDataInfo			0x9606	/* no args? used during firmware update */
+#define PTP_OC_PANASONIC_StartSendData			0x9607	/* no args? used during firmware update */
 
-#define PTP_OC_PANASONIC_9703			0x9703	/* Mnt_GetInfo_GetVersion  ... 1 arg? */
-#define PTP_OC_PANASONIC_9704			0x9704	/* Set USB Mode ... 80040001 */
-#define PTP_OC_PANASONIC_9705			0x9705	/* Ctrl Liveview */
-#define PTP_OC_PANASONIC_LiveviewImage		0x9706	/* Get Liveview Data */
-#define PTP_OC_PANASONIC_9707			0x9707	/* 4k6k cutting get stream */
+#define PTP_OC_PANASONIC_9703					0x9703	/* Mnt_GetInfo_GetVersion  ... 1 arg? */
+#define PTP_OC_PANASONIC_9704					0x9704	/* Set USB Mode ... 80040001 */
+#define PTP_OC_PANASONIC_9705					0x9705	/* Ctrl Liveview */
+#define PTP_OC_PANASONIC_LiveviewImage			0x9706	/* Get Liveview Data */
+#define PTP_OC_PANASONIC_9707					0x9707	/* 4k6k cutting get stream */
 
 /* Samsung NX:
  * 9002 send check event
@@ -1397,7 +1447,7 @@ typedef struct _PTPIPHeader PTPIPHeader;
 #define PTP_EC_Olympus_PrioritizeRecord		0xC00F
 #define PTP_EC_Olympus_PrioritizeRecord_New	0xC10F
 #define PTP_EC_Olympus_FailCombiningAfterShooting	0xC010
-#define PTP_EC_Olympus_FailCombiningAfterShooting_New	0xC110
+#define PTP_EC_Olympus_HighResCompositeFailed		0xC110
 #define PTP_EC_Olympus_NotifyAFTargetFrame	0xC011
 #define PTP_EC_Olympus_NotifyAFTargetFrame_New	0xC111
 #define PTP_EC_Olympus_RawEditParamChanged	0xC112
@@ -1888,6 +1938,32 @@ struct _PTPCanonEOSEvent {
 	} u;
 };
 typedef struct _PTPCanonEOSEvent PTPCanonEOSEvent;
+
+/* An AF frame from the type-8 record of the EOS live view data
+ * (GetViewFinderData, 0x9153). The state matches the frame the camera
+ * draws on its screen: 0x01 in focus after a half press (green), 0x04
+ * tracked in AI Servo (blue), 0x10 an AF point, zone or area (white) and
+ * 0x20 a detected subject or the AF area (white). Seen on an EOS R50: 16
+ * for an AF point or zone, 32 for a detected subject or the AF area, 17
+ * and 20 once focused or tracked. An EOS R and an EOS M50 list each AF
+ * zone as a frame (143 in Face+Tracking, 25 in Zone AF) with 0 while it
+ * idles, 16 during a half press, and 1 or 4 for the zones focused or
+ * tracked; the M50 used 1 in AI Servo too, as its screen showed.
+ * The kind was 3 on the R50 for the Spot AF and 1-point AF frame, the
+ * main point of Expand AF area and a centred Flexible Zone, all of them
+ * centred, and 1 for everything else: detected subjects, the AF area,
+ * the points around an expanded one, a zone off centre, and a centred
+ * zone during a half press. It was always 1 on the EOS R and the M50;
+ * what it means is not known. */
+typedef struct _PTPCanonEOSAFFrame {
+	uint32_t	state;
+	uint32_t	kind;
+	uint32_t	x;	/* top left corner and size, in sensor pixels */
+	uint32_t	y;
+	uint32_t	w;
+	uint32_t	h;
+} PTPCanonEOSAFFrame;
+typedef ARRAY_OF(PTPCanonEOSAFFrame) PTPCanonEOSAFFrames;
 
 typedef struct _PTPCanonEOSDeviceInfo {
 	/* length */
@@ -2608,6 +2684,7 @@ typedef struct _PTPCanonEOSDeviceInfo {
 #define PTP_DPC_NIKON_MovieAfSpeedWhenToApply		0xD17D
 #define PTP_DPC_NIKON_MovieAfTrackingSensitivity	0xD17E
 #define PTP_DPC_NIKON_CSMMenu				0xD180
+#define PTP_DPC_NIKON_FlushBurstPrioritize		0xD180 /* z */
 #define PTP_DPC_NIKON_WarningDisplay			0xD181
 #define PTP_DPC_NIKON_BatteryCellKind			0xD182
 #define PTP_DPC_NIKON_ISOAutoHiLimit			0xD183
@@ -2687,6 +2764,7 @@ typedef struct _PTPCanonEOSDeviceInfo {
 #define PTP_DPC_NIKON_MirrorUpStatus			0xD1F6
 #define PTP_DPC_NIKON_MirrorUpReleaseShootingCount	0xD1F7
 #define PTP_DPC_NIKON_MovieAfAreaMode			0xD1F8
+#define PTP_DPC_NIKON_MovieFocusMeteringMode		0xD1F8 /* z */
 #define PTP_DPC_NIKON_MovieVibrationReduction		0xD1F9
 #define PTP_DPC_NIKON_MovieFocusMode			0xD1FA
 #define PTP_DPC_NIKON_RecordTimeCodes			0xD1FB
@@ -2695,7 +2773,7 @@ typedef struct _PTPCanonEOSDeviceInfo {
 #define PTP_DPC_NIKON_DropFrame				0xD1FE
 #define PTP_DPC_NIKON_ActivePicCtrlItem			0xD200
 #define PTP_DPC_NIKON_ChangePicCtrlItem			0xD201
-#define PTP_DPC_NIKON_ElectronicFrontCurtainShutter	0xD20D
+#define PTP_DPC_NIKON_ElectronicFrontCurtainShutter	0xD20D /* shuttertype on z */
 #define PTP_DPC_NIKON_MovieResetShootingMenu		0xD20E
 #define PTP_DPC_NIKON_MovieCaptureAreaCrop		0xD20F
 #define PTP_DPC_NIKON_MovieAutoDxCrop			0xD210
@@ -2832,7 +2910,10 @@ typedef struct _PTPCanonEOSDeviceInfo {
 #define PTP_DPC_NIKON_MovieHighFrequencyFlickerReduction	0x1D032
 #define PTP_DPC_NIKON_HiResZoom				0x1D033
 #define PTP_DPC_NIKON_ViewModeShowEffectsOfSettings	0x1D036
+#define PTP_DPC_NIKON_LinkVRToFocusPoint		0x1D03C
 #define PTP_DPC_NIKON_FlickerReductionShutterSpeed	0x1D03D
+#define PTP_DPC_NIKON_MFSubjectDetectionArea		0x1D03E
+#define PTP_DPC_NIKON_MovieMFSubjectDetectionArea	0x1D03F
 #define PTP_DPC_NIKON_EnableDXImageSize			0x1D041
 #define PTP_DPC_NIKON_ImageSizeDX			0x1D042
 #define PTP_DPC_NIKON_PixelShiftShootingMode		0x1D045
@@ -2843,7 +2924,12 @@ typedef struct _PTPCanonEOSDeviceInfo {
 #define PTP_DPC_NIKON_FmmManualSetting2			0x1D04A
 #define PTP_DPC_NIKON_F0ManualSetting2			0x1D04B
 #define PTP_DPC_NIKON_ManualSettingLensName		0x1D04C
+#define PTP_DPC_NIKON_PixelShiftShootingNumberOfShots	0x1D04E
+#define PTP_DPC_NIKON_PixelShiftShootingDelay		0x1D04F
 #define PTP_DPC_NIKON_PixelShiftShootingInterval	0x1D050
+#define PTP_DPC_NIKON_PixelShiftShootingStatus		0x1D051
+#define PTP_DPC_NIKON_ProductReviewMode			0x1D05F
+#define PTP_DPC_NIKON_VideoSelfTimer			0x1D060
 
 /* Fuji specific */
 
@@ -2877,6 +2963,8 @@ typedef struct _PTPCanonEOSDeviceInfo {
 #define PTP_DPC_FUJI_MovieISO				0xD02B
 #define PTP_DPC_FUJI_WideDynamicRange			0xD02E
 #define PTP_DPC_FUJI_TNumber				0xD02F
+#define PTP_DPC_FUJI_ColorChromeFXBlue			0xD030
+#define PTP_DPC_FUJI_Clarity				0xD032
 #define PTP_DPC_FUJI_Comment				0xD100
 #define PTP_DPC_FUJI_SerialMode				0xD101
 #define PTP_DPC_FUJI_ExposureDelay			0xD102
@@ -2967,6 +3055,7 @@ typedef struct _PTPCanonEOSDeviceInfo {
 #define PTP_DPC_FUJI_IOPCode				0xD184
 #define PTP_DPC_FUJI_TetherRawConditionCode		0xD186
 #define PTP_DPC_FUJI_TetherRawCompatibilityCode		0xD187
+#define PTP_DPC_FUJI_SmoothSkinEffect			0xD189
 #define PTP_DPC_FUJI_LightTune				0xD200
 #define PTP_DPC_FUJI_ReleaseMode			0xD201
 #define PTP_DPC_FUJI_BKTFrame1				0xD202
@@ -3113,14 +3202,14 @@ typedef struct _PTPCanonEOSDeviceInfo {
 #define PTP_DPC_OLYMPUS_Shutterspeed			0xD01C
 #define PTP_DPC_OLYMPUS_WhiteBalance			0xD01E
 #define PTP_DPC_OLYMPUS_AFArea				0xD051
-#define PTP_DPC_OLYMPUS_LiveViewModeOM			0xD06D
+#define PTP_DPC_OLYMPUS_LiveViewModeOM			0xD06D /* UINT32: (width << 16) | height; 0 disables LV */
 #define PTP_DPC_OLYMPUS_CaptureTarget			0xD0DC
 #define PTP_DPC_OLYMPUS_ColorTemperature		0xD00E
-#define PTP_DPC_OLYMPUS_WhiteBalanceAdjustA		0xD161
-#define PTP_DPC_OLYMPUS_WhiteBalanceAdjustB		0xD162
+#define PTP_DPC_OLYMPUS_WBCompensationCustomAB		0xD161
+#define PTP_DPC_OLYMPUS_WBCompensationCustomGM		0xD162
 
 /* unsure where these were from */
-#define PTP_DPC_OLYMPUS_ResolutionMode			0xD102
+#define PTP_DPC_OLYMPUS_AFLimiterReleasePriority			0xD102
 #define PTP_DPC_OLYMPUS_FocusPriority			0xD103
 #define PTP_DPC_OLYMPUS_DriveMode			0xD104
 #define PTP_DPC_OLYMPUS_DateTimeFormat			0xD105
@@ -3141,12 +3230,13 @@ typedef struct _PTPCanonEOSDeviceInfo {
 #define PTP_DPC_OLYMPUS_WBBracketingRBRange		0xD113
 #define PTP_DPC_OLYMPUS_WBBracketingGMFrame		0xD114
 #define PTP_DPC_OLYMPUS_WBBracketingGMRange		0xD115
-#define PTP_DPC_OLYMPUS_FLBracketingFrame		0xD118
-#define PTP_DPC_OLYMPUS_FLBracketingStep		0xD119
-#define PTP_DPC_OLYMPUS_FlashBiasCompensation		0xD11A
-#define PTP_DPC_OLYMPUS_ManualFocusMode			0xD11B
-#define PTP_DPC_OLYMPUS_RawSaveMode			0xD11D
-#define PTP_DPC_OLYMPUS_AUXLightMode			0xD11E
+#define PTP_DPC_OLYMPUS_ISOAutoMinimumShutterMode		0xD118
+#define PTP_DPC_OLYMPUS_ISOAutoMinimumShutterSpeed		0xD119
+#define PTP_DPC_OLYMPUS_StillNoiseFilter		0xD11A
+#define PTP_DPC_OLYMPUS_StillRecordingMode		0xD11B	/* Capture Card Slot Settings */
+#define PTP_DPC_OLYMPUS_StillRecordingSlot		0xD11C	/* was ExtendedSetting11C / RawSaveMode */
+#define PTP_DPC_OLYMPUS_MovieRecordingSlot		0xD11D
+#define PTP_DPC_OLYMPUS_PlaySlot				0xD11E
 #define PTP_DPC_OLYMPUS_LensSinkMode			0xD11F
 #define PTP_DPC_OLYMPUS_BeepStatus			0xD120
 #define PTP_DPC_OLYMPUS_ColorSpace			0xD122
@@ -3164,24 +3254,35 @@ typedef struct _PTPCanonEOSDeviceInfo {
 #define PTP_DPC_OLYMPUS_RecviewMode			0xD130
 #define PTP_DPC_OLYMPUS_SleepTime			0xD131
 #define PTP_DPC_OLYMPUS_ManualWBGMBias			0xD132
+/* OM-D normal and High Res image formats; equal D00D/D0C7 while tethered.
+ * This does not establish permanent aliases or card-slot assignments. */
+#define PTP_DPC_OLYMPUS_NormalImageFormat		0xD132
+#define PTP_DPC_OLYMPUS_HighResImageFormat		0xD133
 #define PTP_DPC_OLYMPUS_AELAFLMode			0xD135
 #define PTP_DPC_OLYMPUS_AELButtonStatus			0xD136
 #define PTP_DPC_OLYMPUS_CompressionSettingEx		0xD137
 #define PTP_DPC_OLYMPUS_ToneMode			0xD139
 #define PTP_DPC_OLYMPUS_GradationMode			0xD13A
+/* OM-D exposure display, signed milli-EV in UINT16: metered deviation in M
+ * with fixed ISO; follows exposure compensation in the tested S-mode states. */
+#define PTP_DPC_OLYMPUS_ExposureMeterValue			0xD13A
 #define PTP_DPC_OLYMPUS_DevelopMode			0xD13B
 #define PTP_DPC_OLYMPUS_ExtendInnerFlashMode		0xD13C
 #define PTP_DPC_OLYMPUS_OutputDeviceMode		0xD13D
 #define PTP_DPC_OLYMPUS_LiveViewMode			0xD13E
 #define PTP_DPC_OLYMPUS_LCDBacklight			0xD140
-#define PTP_DPC_OLYMPUS_CustomDevelop			0xD141
+/* Lens-specific internal focus coordinate, not metres. AF Limiter D147/D148
+ * use the same signed value. Offset/scale vary by lens and zoom;
+ * no general physical-distance conversion is established. */
+#define PTP_DPC_OLYMPUS_CurrentFocusPosition			0xD141
 #define PTP_DPC_OLYMPUS_GradationAutoBias		0xD142
 #define PTP_DPC_OLYMPUS_FlashRCMode			0xD143
 #define PTP_DPC_OLYMPUS_FlashRCGroupValue		0xD144
 #define PTP_DPC_OLYMPUS_FlashRCChannelValue		0xD145
 #define PTP_DPC_OLYMPUS_FlashRCFPMode			0xD146
-#define PTP_DPC_OLYMPUS_FlashRCPhotoChromicMode		0xD147
-#define PTP_DPC_OLYMPUS_FlashRCPhotoChromicBias		0xD148
+/* AF Limiter endpoints use the same lens-internal coordinate as D141. */
+#define PTP_DPC_OLYMPUS_AFLimiterNearPosition		0xD147
+#define PTP_DPC_OLYMPUS_AFLimiterFarPosition		0xD148
 #define PTP_DPC_OLYMPUS_FlashRCPhotoChromicManualBias	0xD149
 #define PTP_DPC_OLYMPUS_FlashRCQuantityLightLevel	0xD14A
 #define PTP_DPC_OLYMPUS_FocusMeteringValue		0xD14B
@@ -3190,8 +3291,8 @@ typedef struct _PTPCanonEOSDeviceInfo {
 #define PTP_DPC_OLYMPUS_BulbMFMode			0xD14E
 #define PTP_DPC_OLYMPUS_BurstFPSValue			0xD14F
 #define PTP_DPC_OLYMPUS_ISOAutoBaseValue		0xD150
-#define PTP_DPC_OLYMPUS_ISOAutoMaxValue			0xD151
-#define PTP_DPC_OLYMPUS_BulbLimiterValue		0xD152
+#define PTP_DPC_OLYMPUS_HighResCharge			0xD151
+#define PTP_DPC_OLYMPUS_FocusBracketingFlashChargeTime	0xD152
 #define PTP_DPC_OLYMPUS_DPIMode				0xD153
 #define PTP_DPC_OLYMPUS_DPICustomValue			0xD154
 #define PTP_DPC_OLYMPUS_ResolutionValueSetting		0xD155
@@ -3203,9 +3304,312 @@ typedef struct _PTPCanonEOSDeviceInfo {
 #define PTP_DPC_OLYMPUS_FlashBracket			0xD15C
 #define PTP_DPC_OLYMPUS_ISOBracket			0xD15D
 #define PTP_DPC_OLYMPUS_MyModeStatus			0xD15E
-#define PTP_DPC_OLYMPUS_DateTimeUTC			0xD176 /* check */
+#define PTP_DPC_OLYMPUS_DateTimeUTC			0xD176 /* PTP string, UTC with Z; PC sync and specified-date writes */
 
-/* Sony A900 */
+/* Olympus/OM System OMD properties (OM-1 generation and newer bodies) */
+#define PTP_DPC_OLYMPUS_FlashMode			0xD005
+#define PTP_DPC_OLYMPUS_ExposureProgramMode		0xD006
+#define PTP_DPC_OLYMPUS_AFAreaSetting			0xD00C
+#define PTP_DPC_OLYMPUS_FlashExposureCompensation			0xD00F
+#define PTP_DPC_OLYMPUS_WhiteBalancePreset			0xD010
+#define PTP_DPC_OLYMPUS_RCMode			0xD011
+#define PTP_DPC_OLYMPUS_RCChannel			0xD013
+/* RC flash synchronization: Super FP=1, Normal=2. */
+#define PTP_DPC_OLYMPUS_RCFlashFPMode			0xD014
+#define PTP_DPC_OLYMPUS_RCCommunicationLight			0xD018
+#define PTP_DPC_OLYMPUS_ImageStabilizer			0xD01D
+#define PTP_DPC_OLYMPUS_WBKeepWarmColor			0xD01F
+#define PTP_DPC_OLYMPUS_RCGroupAMode			0xD020
+#define PTP_DPC_OLYMPUS_RCGroupBMode			0xD021
+#define PTP_DPC_OLYMPUS_RCGroupCMode			0xD022
+#define PTP_DPC_OLYMPUS_BracketSettingE			0xD023
+#define PTP_DPC_OLYMPUS_BracketSettingF			0xD024
+#define PTP_DPC_OLYMPUS_RCGroupACompensation			0xD025
+#define PTP_DPC_OLYMPUS_RCGroupBCompensation			0xD026
+#define PTP_DPC_OLYMPUS_RCGroupCCompensation			0xD027
+#define PTP_DPC_OLYMPUS_BracketExposureCompensationD			0xD028
+#define PTP_DPC_OLYMPUS_RCGroupAManualPower			0xD029
+/* B/C assignments inferred from matching group A manual-power encoding. */
+#define PTP_DPC_OLYMPUS_RCGroupBManualPower			0xD02A
+#define PTP_DPC_OLYMPUS_RCGroupCManualPower			0xD02B
+#define PTP_DPC_OLYMPUS_BracketShutterSpeed4			0xD02C
+#define PTP_DPC_OLYMPUS_BracketAperture1			0xD02D
+#define PTP_DPC_OLYMPUS_BracketAperture2			0xD02E
+#define PTP_DPC_OLYMPUS_BracketAperture3			0xD02F
+#define PTP_DPC_OLYMPUS_BracketAperture4			0xD030
+/* OM-D JPEG preset definitions, selected by D00D (1..4, optionally +RAW). */
+#define PTP_DPC_OLYMPUS_ImageQualityPreset1			0xD02D
+#define PTP_DPC_OLYMPUS_ImageQualityPreset2			0xD02E
+#define PTP_DPC_OLYMPUS_ImageQualityPreset3			0xD02F
+#define PTP_DPC_OLYMPUS_ImageQualityPreset4			0xD030
+/* Per-preset WB compensation: UINT16 two's-complement steps -7..+7.
+ * AB: positive toward amber, negative blue; GM: positive green, negative magenta.
+ * Custom Kelvin compensation is D161/D162, not an active-preset alias. */
+#define PTP_DPC_OLYMPUS_WBCompensationAutoAB			0xD031
+#define PTP_DPC_OLYMPUS_WBCompensationAutoGM			0xD032
+#define PTP_DPC_OLYMPUS_WBCompensationDaylightAB			0xD033
+#define PTP_DPC_OLYMPUS_WBCompensationDaylightGM			0xD034
+#define PTP_DPC_OLYMPUS_WBCompensationShadeAB			0xD035
+#define PTP_DPC_OLYMPUS_WBCompensationShadeGM			0xD036
+#define PTP_DPC_OLYMPUS_WBCompensationCloudyAB			0xD037
+#define PTP_DPC_OLYMPUS_WBCompensationCloudyGM			0xD038
+#define PTP_DPC_OLYMPUS_WBCompensationIncandescentAB			0xD039
+#define PTP_DPC_OLYMPUS_WBCompensationIncandescentGM			0xD03A
+#define PTP_DPC_OLYMPUS_WBCompensationFluorescentAB			0xD03B
+#define PTP_DPC_OLYMPUS_WBCompensationFluorescentGM			0xD03C
+#define PTP_DPC_OLYMPUS_WBCompensationUnderwaterAB			0xD03D
+#define PTP_DPC_OLYMPUS_WBCompensationUnderwaterGM			0xD03E
+#define PTP_DPC_OLYMPUS_WBCompensationFlashAB			0xD03F
+#define PTP_DPC_OLYMPUS_WBCompensationFlashGM			0xD040
+#define PTP_DPC_OLYMPUS_WBCompensationOneTouch1AB			0xD041
+#define PTP_DPC_OLYMPUS_WBCompensationOneTouch1GM			0xD042
+#define PTP_DPC_OLYMPUS_WBCompensationOneTouch2AB			0xD043
+#define PTP_DPC_OLYMPUS_WBCompensationOneTouch2GM			0xD044
+#define PTP_DPC_OLYMPUS_WBCompensationOneTouch3AB			0xD045
+#define PTP_DPC_OLYMPUS_WBCompensationOneTouch3GM			0xD046
+#define PTP_DPC_OLYMPUS_WBCompensationOneTouch4AB			0xD047
+#define PTP_DPC_OLYMPUS_WBCompensationOneTouch4GM			0xD048
+#define PTP_DPC_OLYMPUS_FlashWirelessChannel			0xD049
+#define PTP_DPC_OLYMPUS_CurrentFocalLength			0xD04A
+#define PTP_DPC_OLYMPUS_LVCloseUpMode			0xD04B
+/* Manual flash output: packed numerator/denominator; 0xffffffff is full power. */
+#define PTP_DPC_OLYMPUS_ManualFlashPower			0xD04C
+#define PTP_DPC_OLYMPUS_FlashRemoteRatio			0xD04D
+#define PTP_DPC_OLYMPUS_FlashRemoteGroup			0xD04E
+#define PTP_DPC_OLYMPUS_FlashRemoteMode			0xD04F
+#define PTP_DPC_OLYMPUS_ReleasePrioritySAF			0xD050
+#define PTP_DPC_OLYMPUS_CameraControlMode			0xD052
+/* Level angles are signed tenths of a degree transported as UINT16. */
+#define PTP_DPC_OLYMPUS_LevelGaugeRollAngle             0xD053
+#define PTP_DPC_OLYMPUS_LevelGaugeRollConfidence			0xD054
+#define PTP_DPC_OLYMPUS_LevelGaugePitchAngle            0xD055
+#define PTP_DPC_OLYMPUS_LevelGaugePitchConfidence			0xD056
+#define PTP_DPC_OLYMPUS_LevelGaugePosition			0xD057
+#define PTP_DPC_OLYMPUS_LensSerialNumberPart			0xD058
+/* OM-D per-card readouts: UINT16 image count, UINT32 movie time in seconds. */
+#define PTP_DPC_OLYMPUS_CardSlot1RemainingImages         0xD058
+#define PTP_DPC_OLYMPUS_CardSlot1RemainingMovieTime      0xD059
+#define PTP_DPC_OLYMPUS_CardSlot2RemainingImages         0xD126
+#define PTP_DPC_OLYMPUS_CardSlot2RemainingMovieTime      0xD127
+/* OM-D meanings differ from legacy E-series properties at these codes. */
+#define PTP_DPC_OLYMPUS_SaveFolderAssignment             0xD11F /* 1=assign, 2=do not assign */
+#define PTP_DPC_OLYMPUS_SaveFolderNumber                 0xD120
+#define PTP_DPC_OLYMPUS_CaptureInProgress                0xD124 /* 1=active, 2=idle */
+#define PTP_DPC_OLYMPUS_BatterySource                   0xD12D /* Body=1, PBH=2; other values unresolved */
+#define PTP_DPC_OLYMPUS_BatteryLevelStatus              0xD12E /* Full=1, Mid=2, Low=3, Warning=4, Empty=5 */
+#define PTP_DPC_OLYMPUS_BatteryLevelPercent             0xD12F /* 0..100 percent; 101 unavailable */
+/* Touch-effective bounds depend on live-view size, aspect and magnification. */
+#define PTP_DPC_OLYMPUS_LiveViewTouchAreaMinX			0xD05A
+#define PTP_DPC_OLYMPUS_LiveViewTouchAreaMaxX			0xD05B
+#define PTP_DPC_OLYMPUS_AFFrameStatus			0xD05C
+#define PTP_DPC_OLYMPUS_AFFrameX			0xD05D
+#define PTP_DPC_OLYMPUS_AFFrameY			0xD05E
+#define PTP_DPC_OLYMPUS_LensDistortionParameter			0xD05F
+#define PTP_DPC_OLYMPUS_LensCommunicationStatus			0xD060
+#define PTP_DPC_OLYMPUS_CameraState			0xD061 /* UINT16 ro: 1=Ready, 2=Not Ready. */
+#define PTP_DPC_OLYMPUS_ShutterHalfPress			0xD062
+#define PTP_DPC_OLYMPUS_LensCategory			0xD063
+#define PTP_DPC_OLYMPUS_AperturePreview			0xD065 /* Read/write: 1=On, 2=Off. */
+#define PTP_DPC_OLYMPUS_AperturePreviewStatus			0xD066 /* Read-only: 1=On, 2=Off. */
+#define PTP_DPC_OLYMPUS_LensDataValid			0xD067
+#define PTP_DPC_OLYMPUS_StoredFileCount			0xD068
+#define PTP_DPC_OLYMPUS_ReleasePriorityCAF			0xD069
+/* Base Large JPEG dimensions, UINT32: (width << 16) | height.
+ * On OM-1 Mark II, writing 3200x2400 changed reported JPEG preset sizes
+ * but captured JPEGs remained 5184x3888. */
+#define PTP_DPC_OLYMPUS_ImageSizeL				0xD06A
+#define PTP_DPC_OLYMPUS_LiveViewQuality			0xD070
+#define PTP_DPC_OLYMPUS_LiveViewTouchAreaMinY			0xD071
+#define PTP_DPC_OLYMPUS_LiveViewTouchAreaMaxY			0xD072
+/* UINT16 ro: 1=No Card, 2=Card Unreadable, 3=Write Protected, 5=Ready.
+ * Value 4 remains unresolved; a full card did not establish that state. */
+#define PTP_DPC_OLYMPUS_CardSlot1MediaStatus		0xD073
+#define PTP_DPC_OLYMPUS_AFFrameWidth			0xD074
+#define PTP_DPC_OLYMPUS_AFFrameHeight			0xD075
+#define PTP_DPC_OLYMPUS_CameraControlProtocolVersion	0xD077 /* UINT16 ro; preserve raw version encoding. */
+#define PTP_DPC_OLYMPUS_LiveViewModeSetting			0xD078
+#define PTP_DPC_OLYMPUS_MovieRecordState			0xD079
+#define PTP_DPC_OLYMPUS_FlashXSyncSpeed			0xD07A
+#define PTP_DPC_OLYMPUS_FlashSlowLimit			0xD07B
+#define PTP_DPC_OLYMPUS_FlashExposureCompensationLink			0xD07C /* Flash and Exposure Compensation */
+/* Read-only signed milli-EV; matches D00F in tested states, including link On.
+ * Its purpose beyond that readback is not established. */
+#define PTP_DPC_OLYMPUS_FlashExposureCompensationReadout		0xD07D
+#define PTP_DPC_OLYMPUS_MinimumFNumber			0xD07F /* UINT16 ro, tenths; widest aperture. */
+#define PTP_DPC_OLYMPUS_MaximumFNumber			0xD080 /* UINT16 ro, tenths; smallest aperture. */
+#define PTP_DPC_OLYMPUS_LensOISMode			0xD081
+#define PTP_DPC_OLYMPUS_AELockStatus			0xD082 /* Read-only: 1=On, 2=Off */
+#define PTP_DPC_OLYMPUS_AFOnStatus			0xD083 /* 1=pressed, 2=released */
+#define PTP_DPC_OLYMPUS_ShootingState			0xD084 /* Capture phases; enum not fully decoded. */
+#define PTP_DPC_OLYMPUS_LensFocusLimiterMode			0xD085
+/* Dynamic exposure-time limits, UINT32 ro: high-word numerator / low-word
+ * denominator seconds. D086=0 means No Lens. A nonzero limit can persist
+ * across lens removal, so this is not a general lens-presence indicator. */
+#define PTP_DPC_OLYMPUS_ShutterSpeedShortLimit		0xD086
+#define PTP_DPC_OLYMPUS_ShutterSpeedLongLimit		0xD087
+#define PTP_DPC_OLYMPUS_MovieFrameRate			0xD08B
+#define PTP_DPC_OLYMPUS_MovieExposureMode			0xD08C
+#define PTP_DPC_OLYMPUS_MovieImageStabilization			0xD08E
+#define PTP_DPC_OLYMPUS_OpticalZoomDriveState		0xD08F /* UINT16 ro: 1=Idle, 2=Driving. */
+#define PTP_DPC_OLYMPUS_AELock			0xD097
+#define PTP_DPC_OLYMPUS_ElectricZoomDriveAvailability	0xD09F /* UINT16 ro: 1=Unavailable, 2=Available. */
+#define PTP_DPC_OLYMPUS_LiveBulbSetting			0xD0A2
+#define PTP_DPC_OLYMPUS_LiveTimeSetting			0xD0A3
+#define PTP_DPC_OLYMPUS_CompositeSetting			0xD0A4
+#define PTP_DPC_OLYMPUS_PictureModeParameter5			0xD0A6
+#define PTP_DPC_OLYMPUS_AEBracketing			0xD0A7
+#define PTP_DPC_OLYMPUS_ISOBracketing			0xD0A8
+#define PTP_DPC_OLYMPUS_WBBracketingAB			0xD0A9
+#define PTP_DPC_OLYMPUS_WBBracketingGM			0xD0AA
+#define PTP_DPC_OLYMPUS_FlashBracketing			0xD0AB
+#define PTP_DPC_OLYMPUS_ArtBracketingEnable			0xD0AC
+#define PTP_DPC_OLYMPUS_HDRMode			0xD0AD
+#define PTP_DPC_OLYMPUS_KeystoneCompensation			0xD0AE
+#define PTP_DPC_OLYMPUS_Movie1Size			0xD0B2
+#define PTP_DPC_OLYMPUS_Movie2Size			0xD0B3
+#define PTP_DPC_OLYMPUS_Movie3Size			0xD0B4
+#define PTP_DPC_OLYMPUS_ArtFilterParameter4			0xD0B5
+#define PTP_DPC_OLYMPUS_Movie1Compression			0xD0B6
+#define PTP_DPC_OLYMPUS_Movie2Compression			0xD0B7
+#define PTP_DPC_OLYMPUS_Movie3Compression			0xD0B8
+#define PTP_DPC_OLYMPUS_ArtFilterParameter8			0xD0B9
+#define PTP_DPC_OLYMPUS_ArtFilterParameter9			0xD0BA
+#define PTP_DPC_OLYMPUS_Movie1FrameRate			0xD0BC
+#define PTP_DPC_OLYMPUS_Movie2FrameRate			0xD0BD
+#define PTP_DPC_OLYMPUS_Movie3FrameRate			0xD0BE
+#define PTP_DPC_OLYMPUS_AFOn			0xD0C4
+#define PTP_DPC_OLYMPUS_MovieFocusMode			0xD0C5
+#define PTP_DPC_OLYMPUS_FocusBracketingStatus			0xD0C6
+#define PTP_DPC_OLYMPUS_HighResResolution			0xD0C7
+#define PTP_DPC_OLYMPUS_HighResWait			0xD0C9
+#define PTP_DPC_OLYMPUS_FocusBracketingEnable			0xD0CB
+#define PTP_DPC_OLYMPUS_FocusBracketingShots			0xD0CC
+#define PTP_DPC_OLYMPUS_FocusBracketingDifferential		0xD0CD
+#define PTP_DPC_OLYMPUS_LiveViewZoomRatio			0xD0CF /* 1=3x, 2=5x, 3=7x, 4=10x, 5=14x */
+/* Live-view zoom rectangle in current image coordinates; scales with D06D size. */
+#define PTP_DPC_OLYMPUS_LiveViewZoomOffsetX			0xD0D0
+#define PTP_DPC_OLYMPUS_LiveViewZoomOffsetY			0xD0D1
+#define PTP_DPC_OLYMPUS_LiveViewZoomWidth			0xD0D2
+#define PTP_DPC_OLYMPUS_LiveViewZoomHeight			0xD0D3
+/* Packed frame corners: (x << 16) | y in an approximately 640x480 reference.
+ * D0D4-D0D7 describe the keystone-corrected image quadrilateral;
+ * D0D8-D0DB describe the crop frame, affected by aspect ratio and keystone. */
+#define PTP_DPC_OLYMPUS_LiveViewKeystoneFrameTopLeft             0xD0D4
+#define PTP_DPC_OLYMPUS_LiveViewKeystoneFrameTopRight            0xD0D5
+#define PTP_DPC_OLYMPUS_LiveViewKeystoneFrameBottomLeft          0xD0D6
+#define PTP_DPC_OLYMPUS_LiveViewKeystoneFrameBottomRight         0xD0D7
+#define PTP_DPC_OLYMPUS_LiveViewCropFrameTopLeft      0xD0D8
+#define PTP_DPC_OLYMPUS_LiveViewCropFrameTopRight     0xD0D9
+#define PTP_DPC_OLYMPUS_LiveViewCropFrameBottomLeft   0xD0DA
+#define PTP_DPC_OLYMPUS_LiveViewCropFrameBottomRight  0xD0DB
+#define PTP_DPC_OLYMPUS_CaptureDestinationStatus			0xD0DD
+#define PTP_DPC_OLYMPUS_CaptureBusyStatus			0xD0DE
+/* Time code components; UINT32_MAX means unavailable. Frame base depends on movie mode. */
+#define PTP_DPC_OLYMPUS_MovieTimeCodeSeconds			0xD0E1
+/* Legacy E-series label; OM-D uses the time-code frame component. */
+#define PTP_DPC_OLYMPUS_LensExtendedInfo			0xD0E2
+#define PTP_DPC_OLYMPUS_MovieTimeCodeFrames			0xD0E2
+#define PTP_DPC_OLYMPUS_TimeCodeMode			0xD0E3
+#define PTP_DPC_OLYMPUS_RemoteReleaseMode2			0xD0E4
+#define PTP_DPC_OLYMPUS_ImageReview			0xD0E6
+#define PTP_DPC_OLYMPUS_BulbTimeTimer			0xD0EC
+#define PTP_DPC_OLYMPUS_AFFramePositionOverInfo		0xD0ED /* UINT16 ro; individual flags unresolved. */
+/* Keystone correction: signed steps -20..+20 carried as UINT16, not degrees.
+ * Horizontal adjustment uses the front dial; vertical uses the rear dial.
+ * Signs describe raw settings; image-correction direction is not established.
+ * Crop offsets use signed steps -13..+13; isolated crop movement and sign
+ * conventions still need a body test. Screen axes can rotate with the camera. */
+#define PTP_DPC_OLYMPUS_KeystoneVerticalCorrection			0xD0EF
+#define PTP_DPC_OLYMPUS_KeystoneHorizontalCorrection			0xD0F0
+#define PTP_DPC_OLYMPUS_KeystoneVerticalCropOffset			0xD0F1 /* Signed -13..13; landscape Up increases. */
+#define PTP_DPC_OLYMPUS_KeystoneHorizontalCropOffset			0xD0F2 /* Signed -13..13; landscape Right decreases. */
+#define PTP_DPC_OLYMPUS_HighlightShadowTone5			0xD0F3
+#define PTP_DPC_OLYMPUS_MovieNoiseFilter			0xD0F4
+#define PTP_DPC_OLYMPUS_ColorCreatorProfile1			0xD0F6
+#define PTP_DPC_OLYMPUS_ColorCreatorProfile2			0xD0F7
+#define PTP_DPC_OLYMPUS_ColorProfileMode			0xD0F8
+#define PTP_DPC_OLYMPUS_VolumeLimiter			0xD0F9
+#define PTP_DPC_OLYMPUS_PlugInPower			0xD0FA
+#define PTP_DPC_OLYMPUS_CameraRecordingVolume		0xD0FB
+#define PTP_DPC_OLYMPUS_USBPortPriority			0xD0FE
+#define PTP_DPC_OLYMPUS_PresetMFDistance			0xD0FF /* UINT16, tenths of a metre; 9999 = 999.9 m */
+#define PTP_DPC_OLYMPUS_AFLimiter			0xD100
+#define PTP_DPC_OLYMPUS_AFLimiterDistanceSetting			0xD101
+#define PTP_DPC_OLYMPUS_CardSlot2MediaStatus		0xD125 /* Same enum as slot 1 (inferred); value 4 unresolved. */
+#define PTP_DPC_OLYMPUS_MyModeBankA			0xD15F
+#define PTP_DPC_OLYMPUS_MyModeBankB			0xD160
+/* Read-only capability mask: bit 0 allows movie-mode live-view magnification.
+ * The other bits, including bits 1-5 of observed 0x3f, remain unresolved. */
+#define PTP_DPC_OLYMPUS_CameraCapabilities		0xD163
+#define PTP_DPC_OLYMPUS_CustomAFTarget1VerticalSteps			0xD164
+#define PTP_DPC_OLYMPUS_CustomAFTarget1HorizontalSteps			0xD165
+#define PTP_DPC_OLYMPUS_CustomAFTarget2VerticalSteps			0xD166
+#define PTP_DPC_OLYMPUS_CustomAFTarget2HorizontalSteps			0xD167
+#define PTP_DPC_OLYMPUS_CustomAFTarget3VerticalSteps			0xD168
+#define PTP_DPC_OLYMPUS_CustomAFTarget3HorizontalSteps			0xD169
+#define PTP_DPC_OLYMPUS_CustomAFTarget4VerticalSteps			0xD16A
+#define PTP_DPC_OLYMPUS_CustomAFTarget4HorizontalSteps			0xD16B
+#define PTP_DPC_OLYMPUS_CustomAFTarget1VerticalArea			0xD16C
+#define PTP_DPC_OLYMPUS_CustomAFTarget1HorizontalArea			0xD16D
+#define PTP_DPC_OLYMPUS_CustomAFTarget2VerticalArea			0xD16E
+#define PTP_DPC_OLYMPUS_CustomAFTarget2HorizontalArea			0xD16F
+#define PTP_DPC_OLYMPUS_CustomAFTarget3VerticalArea			0xD170
+#define PTP_DPC_OLYMPUS_CustomAFTarget3HorizontalArea			0xD171
+#define PTP_DPC_OLYMPUS_CustomAFTarget4VerticalArea			0xD172
+#define PTP_DPC_OLYMPUS_CustomAFTarget4HorizontalArea			0xD173
+#define PTP_DPC_OLYMPUS_CustomMode			0xD174
+/* UINT16: 1=On, 2=Off. Available outside Camera Control Mode (D052=2).
+ * RAW processing hides most shooting properties until disabled again. */
+#define PTP_DPC_OLYMPUS_USBRawProcessingMode		0xD179
+#define PTP_DPC_OLYMPUS_USBRawProcessingProtocolVersion	0xD17B /* UINT16 ro: major in high byte, minor in low byte. */
+#define PTP_DPC_OLYMPUS_AFLimiterMode			0xD19F
+#define PTP_DPC_OLYMPUS_SequentialMaxFPS			0xD1A1
+#define PTP_DPC_OLYMPUS_SequentialFrameCountLimiter	0xD1A2
+#define PTP_DPC_OLYMPUS_SequentialFrameCountLimit	0xD1A3
+#define PTP_DPC_OLYMPUS_SilentSequentialMaxFPS		0xD1A4
+#define PTP_DPC_OLYMPUS_SilentSequentialFrameCountLimiter	0xD1A5
+#define PTP_DPC_OLYMPUS_SilentSequentialFrameCountLimit	0xD1A6
+#define PTP_DPC_OLYMPUS_SH1MaxFPS			0xD1A7
+#define PTP_DPC_OLYMPUS_SH1FrameCountLimiter		0xD1A8
+#define PTP_DPC_OLYMPUS_SH1FrameCountLimit		0xD1A9
+#define PTP_DPC_OLYMPUS_SH2MaxFPS			0xD1AA
+#define PTP_DPC_OLYMPUS_SH2FrameCountLimiter		0xD1AB
+#define PTP_DPC_OLYMPUS_SH2FrameCountLimit		0xD1AC
+#define PTP_DPC_OLYMPUS_ProCaptureMaxFPS			0xD1AD
+#define PTP_DPC_OLYMPUS_ProCaptureFrameCountLimiter	0xD1AE
+#define PTP_DPC_OLYMPUS_ProCaptureFrameCountLimit	0xD1AF
+#define PTP_DPC_OLYMPUS_ProCapturePreShutterFrames	0xD1B0
+#define PTP_DPC_OLYMPUS_ProCaptureSH1MaxFPS		0xD1B1
+#define PTP_DPC_OLYMPUS_ProCaptureSH1FrameCountLimiter	0xD1B2
+#define PTP_DPC_OLYMPUS_ProCaptureSH1FrameCountLimit	0xD1B3
+#define PTP_DPC_OLYMPUS_ProCaptureSH1PreShutterFrames	0xD1B4
+#define PTP_DPC_OLYMPUS_ProCaptureSH2MaxFPS		0xD1B5
+#define PTP_DPC_OLYMPUS_ProCaptureSH2FrameCountLimiter	0xD1B6
+#define PTP_DPC_OLYMPUS_ProCaptureSH2FrameCountLimit	0xD1B7
+#define PTP_DPC_OLYMPUS_ProCaptureSH2PreShutterFrames	0xD1B8
+#define PTP_DPC_OLYMPUS_HighResShot			0xD1B9
+#define PTP_DPC_OLYMPUS_NightVision			0xD1BA
+#define PTP_DPC_OLYMPUS_FocusStackingEnable			0xD1BB
+#define PTP_DPC_OLYMPUS_FocusStackingShots			0xD1BC
+#define PTP_DPC_OLYMPUS_FocusStackingDifferential			0xD1BD
+#define PTP_DPC_OLYMPUS_FocusStackingFlashChargeTime			0xD1BE
+#define PTP_DPC_OLYMPUS_BalancedFlashMetering			0xD1BF
+#define PTP_DPC_OLYMPUS_ISO2				0xD1C0	/* OM-1 and later; replaces 0xD007 */
+#define PTP_DPC_OLYMPUS_MovieMAutoISOUpperLimit			0xD1C1
+#define PTP_DPC_OLYMPUS_MovieMAutoISODefault			0xD1C2
+#define PTP_DPC_OLYMPUS_VideoCodec			0xD1C3
+#define PTP_DPC_OLYMPUS_MovieHSFrameRate			0xD1C4
+#define PTP_DPC_OLYMPUS_ImageSizeM1			0xD1C5 /* read-only UINT32: (width << 16) | height */
+#define PTP_DPC_OLYMPUS_ImageSizeM2			0xD1C6 /* read-only UINT32: (width << 16) | height */
+#define PTP_DPC_OLYMPUS_ImageSizeS1			0xD1C7 /* read-only UINT32: (width << 16) | height */
+#define PTP_DPC_OLYMPUS_ImageSizeS2			0xD1C8 /* read-only UINT32: (width << 16) | height */
+#define PTP_DPC_OLYMPUS_MoviePictureMode			0xD1C9
+#define PTP_DPC_OLYMPUS_AFOnInMF			0xD1CB
+#define PTP_DPC_OLYMPUS_StarrySkyAFOperation		0xD1CC /* UINT16: half-press=1, AF-ON=2, AF-ON Start/Stop=3 */
+#define PTP_DPC_OLYMPUS_AFScanner			0xD1CD
+#define PTP_DPC_OLYMPUS_LVMode				0xD1CF
+#define PTP_DPC_OLYMPUS_SubjectDetectionMode		0xD1D0
+#define PTP_DPC_OLYMPUS_HighResShotRawBit		0xD1D1
 #define PTP_DPC_SONY_IrisModeSetting			0xD001
 #define PTP_DPC_SONY_FocalDistanceInMeter		0xD004
 #define PTP_DPC_SONY_FocalDistanceInFeet		0xD005
@@ -3213,6 +3617,10 @@ typedef struct _PTPCanonEOSDeviceInfo {
 #define PTP_DPC_SONY_FocusModeSetting			0xD007
 
 #define PTP_DPC_SONY_ImageStabilization			0xD0D9
+#define PTP_DPC_SONY_SilentMode				0xD0DB
+#define PTP_DPC_SONY_ShutterType			0xD0DF
+#define PTP_DPC_SONY_ShutterLagTiming			0xD156
+
 #define PTP_DPC_SONY_DPCCompensation			0xD200
 #define PTP_DPC_SONY_DRangeOptimize			0xD201
 #define PTP_DPC_SONY_ImageSize				0xD203
@@ -3492,61 +3900,61 @@ typedef struct _PTPCanonEOSDeviceInfo {
 #define PTP_DPC_PARROT_MultisensorsIrradianceIntegrationTime	0xD218
 #define PTP_DPC_PARROT_OverlapRate				0xD219
 
-/* Panasonic does not have regular device properties, they use some 32bit values */
-#define PTP_DPC_PANASONIC_PhotoStyle			0x02000010
-#define PTP_DPC_PANASONIC_ISO				0x02000020
-#define PTP_DPC_PANASONIC_ISO_Param				0x02000021
+/* Panasonic does not have regular device properties, they use 32bit values */
+#define PTP_DPC_PANASONIC_PhotoStyle				0x02000010
+#define PTP_DPC_PANASONIC_ISO						0x02000020
+#define PTP_DPC_PANASONIC_ISO_Param					0x02000021
 #define PTP_DPC_PANASONIC_ISO_UpperLimit			0x02000022
-#define PTP_DPC_PANASONIC_ShutterSpeed			0x02000030
-#define PTP_DPC_PANASONIC_ShutterSpeed_Param			0x02000031
-#define PTP_DPC_PANASONIC_ShutterSpeed_RangeLimit		0x02000032
-#define PTP_DPC_PANASONIC_Aperture			0x02000040
+#define PTP_DPC_PANASONIC_ShutterSpeed				0x02000030
+#define PTP_DPC_PANASONIC_ShutterSpeed_Param		0x02000031
+#define PTP_DPC_PANASONIC_ShutterSpeed_RangeLimit	0x02000032
+#define PTP_DPC_PANASONIC_Aperture					0x02000040
 #define PTP_DPC_PANASONIC_Aperture_Param			0x02000041
-#define PTP_DPC_PANASONIC_Aperture_RangeLimit			0x02000042
-#define PTP_DPC_PANASONIC_WhiteBalance			0x02000050
-#define PTP_DPC_PANASONIC_WhiteBalance_Param			0x02000051
+#define PTP_DPC_PANASONIC_Aperture_RangeLimit		0x02000042
+#define PTP_DPC_PANASONIC_WhiteBalance				0x02000050
+#define PTP_DPC_PANASONIC_WhiteBalance_Param		0x02000051
 #define PTP_DPC_PANASONIC_WhiteBalance_KSet			0x02000052
-#define PTP_DPC_PANASONIC_WhiteBalance_ADJ_AB			0x02000053
-#define PTP_DPC_PANASONIC_WhiteBalance_ADJ_GM			0x02000054
-#define PTP_DPC_PANASONIC_WhiteBalance_ADJ_AB_Sep		0x02000055
-#define PTP_DPC_PANASONIC_Exposure			0x02000060
+#define PTP_DPC_PANASONIC_WhiteBalance_ADJ_AB		0x02000053
+#define PTP_DPC_PANASONIC_WhiteBalance_ADJ_GM		0x02000054
+#define PTP_DPC_PANASONIC_WhiteBalance_ADJ_AB_Sep	0x02000055
+#define PTP_DPC_PANASONIC_Exposure					0x02000060
 #define PTP_DPC_PANASONIC_Exposure_Param			0x02000061
-#define PTP_DPC_PANASONIC_Exposure_RangeLimit			0x02000062
-#define PTP_DPC_PANASONIC_AFArea			0x02000070 /* AFCONFIG */
-#define PTP_DPC_PANASONIC_AFArea_AFModeParam			0x02000071 /* AFCONFIG */
-#define PTP_DPC_PANASONIC_AFArea_AFAreaParam			0x02000072 /* AFCONFIG */
-#define PTP_DPC_PANASONIC_AFArea_SetQuickAFParam		0x02000073 /* AFCONFIG */
-#define PTP_DPC_PANASONIC_CameraMode			0x02000080
-#define PTP_DPC_PANASONIC_CameraMode_DriveMode			0x02000081
-#define PTP_DPC_PANASONIC_CameraMode_ModePos			0x02000082
-#define PTP_DPC_PANASONIC_CameraMode_CreativeMode		0x02000083
+#define PTP_DPC_PANASONIC_Exposure_RangeLimit		0x02000062
+#define PTP_DPC_PANASONIC_AFArea					0x02000070 /* AFCONFIG */
+#define PTP_DPC_PANASONIC_AFArea_AFModeParam		0x02000071 /* AFCONFIG */
+#define PTP_DPC_PANASONIC_AFArea_AFAreaParam		0x02000072 /* AFCONFIG */
+#define PTP_DPC_PANASONIC_AFArea_SetQuickAFParam	0x02000073 /* AFCONFIG */
+#define PTP_DPC_PANASONIC_CameraMode				0x02000080
+#define PTP_DPC_PANASONIC_CameraMode_DriveMode		0x02000081
+#define PTP_DPC_PANASONIC_CameraMode_ModePos		0x02000082
+#define PTP_DPC_PANASONIC_CameraMode_CreativeMode	0x02000083
 #define PTP_DPC_PANASONIC_CameraMode_iAMode			0x02000084
-#define PTP_DPC_PANASONIC_ImageFormat			0x020000A2
-#define PTP_DPC_PANASONIC_MeteringInfo			0x020000B0
-#define PTP_DPC_PANASONIC_IntervalInfo			0x020000C0
-#define PTP_DPC_PANASONIC_RecDispConfig			0x020000E0
-#define PTP_DPC_PANASONIC_RecInfoFlash			0x02000110
-#define PTP_DPC_PANASONIC_BurstBracket			0x02000140
-#define PTP_DPC_PANASONIC_RecPreviewConfig		0x02000170
-#define PTP_DPC_PANASONIC_RecInfoSelfTimer		0x020001A0
-#define PTP_DPC_PANASONIC_RecInfoFlash2			0x020001B0
-#define PTP_DPC_PANASONIC_RecCtrlRelease		0x03000010
+#define PTP_DPC_PANASONIC_ImageFormat				0x020000A2
+#define PTP_DPC_PANASONIC_MeteringInfo				0x020000B0
+#define PTP_DPC_PANASONIC_IntervalInfo				0x020000C0
+#define PTP_DPC_PANASONIC_RecDispConfig				0x020000E0
+#define PTP_DPC_PANASONIC_RecInfoFlash				0x02000110
+#define PTP_DPC_PANASONIC_BurstBracket				0x02000140
+#define PTP_DPC_PANASONIC_RecPreviewConfig			0x02000170
+#define PTP_DPC_PANASONIC_RecInfoSelfTimer			0x020001A0
+#define PTP_DPC_PANASONIC_RecInfoFlash2				0x020001B0
+#define PTP_DPC_PANASONIC_RecCtrlRelease			0x03000010
 
-#define PTP_DPC_PANASONIC_RecCtrlAFAE			0x03000020 /* cmd base for afae */
-#define PTP_DPC_PANASONIC_RecCtrlAFAE_LockAE    		0x03000021
-#define PTP_DPC_PANASONIC_RecCtrlAFAE_LockAF    		0x03000022
-#define PTP_DPC_PANASONIC_RecCtrlAFAE_LockAFAE    		0x03000023
-#define PTP_DPC_PANASONIC_RecCtrlAFAE_AF_OneShot    		0x03000024
-#define PTP_DPC_PANASONIC_RecCtrlAFAE_Lock_Clear    		0x03000025
+#define PTP_DPC_PANASONIC_RecCtrlAFAE				0x03000020 /* cmd base for afae */
+#define PTP_DPC_PANASONIC_RecCtrlAFAE_LockAE    	0x03000021
+#define PTP_DPC_PANASONIC_RecCtrlAFAE_LockAF    	0x03000022
+#define PTP_DPC_PANASONIC_RecCtrlAFAE_LockAFAE  	0x03000023
+#define PTP_DPC_PANASONIC_RecCtrlAFAE_AF_OneShot	0x03000024
+#define PTP_DPC_PANASONIC_RecCtrlAFAE_Lock_Clear	0x03000025
 
-#define PTP_DPC_PANASONIC_Zoom				0x03000080
-#define PTP_DPC_PANASONIC_RecCtrlLens			0x03010010
-#define PTP_DPC_PANASONIC_MovConfig			0x06000010	/* uses 9408 */
-#define PTP_DPC_PANASONIC_MovConfig_C_Movie_Mode		0x06000011	/* uses 9409 */
-#define PTP_DPC_PANASONIC_MovConfig_HDMI_Mode			0x06000012	/* uses 9409 */
-#define PTP_DPC_PANASONIC_MovConfig_Quality_Mode		0x06000013	/* uses 9409 */
-#define PTP_DPC_PANASONIC_MovConfig_Rec_Mode			0x06000014	/* uses 9409 */
-#define PTP_DPC_PANASONIC_08000010			0x08000010
+#define PTP_DPC_PANASONIC_Zoom						0x03000080
+#define PTP_DPC_PANASONIC_RecCtrlLens				0x03010010
+#define PTP_DPC_PANASONIC_MovConfig					0x06000010	/* uses 9408 */
+#define PTP_DPC_PANASONIC_MovConfig_C_Movie_Mode	0x06000011	/* uses 9409 */
+#define PTP_DPC_PANASONIC_MovConfig_HDMI_Mode		0x06000012	/* uses 9409 */
+#define PTP_DPC_PANASONIC_MovConfig_Quality_Mode	0x06000013	/* uses 9409 */
+#define PTP_DPC_PANASONIC_MovConfig_Rec_Mode		0x06000014	/* uses 9409 */
+#define PTP_DPC_PANASONIC_08000010					0x08000010
 /* various modes of the camera, HDMI, GetDateTimeWorldTime Mode/Area, SetupCfgInfo, SetupConfig_DateTime, GetSystemFreq Mode, GetSetupConfig Info */
 /*
 0000  54 00 00 00 02 00 0a 94-04 00 00 00 11 00 00 08  T...............
@@ -3570,7 +3978,7 @@ typedef struct _PTPCanonEOSDeviceInfo {
 00b0  9e 00 00 00 16 00 00 08-14 00 00 00 14 00 00 00  ................
 00c0  01 00 01 00 00 00 00 00-01 00 00 00 2c 00 00 00  ............,...
  */
-#define PTP_DPC_PANASONIC_08000091			0x08000091 /* SetupFilesConfig_Set_Target */
+#define PTP_DPC_PANASONIC_08000091					0x08000091 /* SetupFilesConfig_Set_Target */
 /*
 0000  16 00 00 00 02 00 0a 94-04 00 00 00 91 00 00 08  ................
 0010  02 00 00 00 00 00      -                         ......
@@ -4009,6 +4417,33 @@ struct _PTPParams {
 	int			eos_captureenabled;
 	int			eos_camerastatus;
 	int			eos_uilocked;
+	int			canon_modedial_disabled;	/* we sent SetModeDialDisable(1) */
+	int			eos_evfoutput_changed;		/* CapturePreview set EVFOutputDevice to PC */
+	uint32_t		eos_evfoutput_before;		/* ... and this was the value before */
+
+	/*
+	 * Last type-17 LV histogram from CapturePreview (0x9153).
+	 * /main/status/eosviewfinderhistogram returns it as base64.
+	 * Size matches eos-lv-histogram.h (planar YRGB 4*256*uint32).
+	 */
+#ifndef PTP_CANON_EOS_LV_HISTOGRAM_SIZE
+#define PTP_CANON_EOS_LV_HISTOGRAM_SIZE 4096
+#endif
+	unsigned char		eos_lv_histogram[PTP_CANON_EOS_LV_HISTOGRAM_SIZE];
+	int			eos_lv_histogram_valid;
+	/*
+	 * Zoom position (top left of the magnified area, follows the AF frame)
+	 * from the last type-5 LV record of GetViewFinderData (0x9153),
+	 * returned by eoszoomposition.
+	 */
+	uint32_t		eos_zoompos_x;
+	uint32_t		eos_zoompos_y;
+	/*
+	 * AF frames from the type-8 LV record of the last GetViewFinderData
+	 * (0x9153) reply, returned by eosafframe (the first) and eosafframes.
+	 * Empty when that reply had none.
+	 */
+	PTPCanonEOSAFFrames	eos_afframes;
 
 	/* PTP: Nikon specifics */
 	int			controlmode;
@@ -4060,6 +4495,7 @@ uint16_t ptp_usb_senddata	(PTPParams* params, PTPContainer* ptp,
 uint16_t ptp_usb_getresp	(PTPParams* params, PTPContainer* resp);
 uint16_t ptp_usb_getdata	(PTPParams* params, PTPContainer* ptp,
 				 PTPDataHandler *handler);
+void     ptp_usb_drain_pending	(PTPParams* params, int timeout);
 uint16_t ptp_usb_event_async	(PTPParams *params, PTPEventCbFn cb, void *user_data);
 uint16_t ptp_usb_event_wait	(PTPParams* params, PTPContainer* event);
 uint16_t ptp_usb_event_check	(PTPParams* params, PTPContainer* event);
@@ -4602,6 +5038,7 @@ uint16_t ptp_canon_eos_getdevicepropdesc (PTPParams* params, uint16_t propcode,
 uint16_t ptp_canon_eos_setdevicepropvalue (PTPParams* params, uint16_t propcode,
 				PTPPropValue* value, uint16_t datatype);
 uint16_t ptp_nikon_get_vendorpropcodes (PTPParams* params, uint16_t **props, unsigned int *size);
+uint16_t ptp_nikon_get_vendorcodes (PTPParams* params, uint32_t **props, unsigned int *size);
 uint16_t ptp_nikon_curve_download (PTPParams* params,
 				unsigned char **data, unsigned int *size);
 uint16_t ptp_nikon_getlargethumb (PTPParams *params, uint32_t handle,
@@ -4628,7 +5065,7 @@ uint16_t ptp_sony_setdevicecontrolvalueb (PTPParams* params, uint16_t propcode,
 				PTPPropValue* value, uint16_t datatype);
 uint16_t ptp_sony_qx_setdevicecontrolvalueb (PTPParams* params, uint16_t propcode,
 				PTPPropValue* value, uint16_t datatype);
-uint16_t ptp_sony_9280 (PTPParams* params, uint32_t additional, uint32_t data1, uint32_t data2, uint32_t data3, uint32_t data4, uint8_t x, uint8_t y);
+uint16_t ptp_sony_9280 (PTPParams* params, uint32_t param1, uint32_t additional, uint32_t data2, uint32_t data3, uint32_t data4, uint8_t x, uint8_t y);
 uint16_t ptp_sony_9281 (PTPParams* params, uint32_t param1);
 /**
  * ptp_nikon_deletewifiprofile:
@@ -4760,6 +5197,7 @@ uint16_t ptp_sony_9281 (PTPParams* params, uint32_t param1);
  **/
 #define ptp_canon_eos_zoom(params,x) ptp_generic_no_data(params,PTP_OC_CANON_EOS_Zoom,1,x)
 #define ptp_canon_eos_zoomposition(params,x,y) ptp_generic_no_data(params,PTP_OC_CANON_EOS_ZoomPosition,2,x,y)
+#define ptp_canon_eos_touchafposition(params,type,x,y) ptp_generic_no_data(params,PTP_OC_CANON_EOS_TouchAfPosition,3,type,x,y)
 
 #define ptp_canon_eos_remotereleaseon(params,x,y) ptp_generic_no_data(params,PTP_OC_CANON_EOS_RemoteReleaseOn,2,x,y)
 #define ptp_canon_eos_remotereleaseoff(params,x) ptp_generic_no_data(params,PTP_OC_CANON_EOS_RemoteReleaseOff,1,x)
@@ -4916,30 +5354,6 @@ uint16_t ptp_olympus_getcameraid (PTPParams*, unsigned char**, unsigned int *);
 
 uint16_t ptp_olympus_omd_capture (PTPParams* params);
 uint16_t ptp_olympus_omd_move_focus (PTPParams* params, uint32_t direction, uint32_t step_size);
-
-/* Internal function for SONY */
-static inline int
-has_sony_mode_300(PTPParams *params) {
-	if (params->deviceinfo.VendorExtensionID != PTP_VENDOR_SONY) return 0;
-	if (!params->deviceinfo.Model) return 0;
-
-	if (!strcmp(params->deviceinfo.Model, "ILCE-7SM3")) return 1;
-	if (!strcmp(params->deviceinfo.Model, "ILCE-7RM4")) return 1;
-	if (!strcmp(params->deviceinfo.Model, "ILCE-7RM4A")) return 1;
-	if (!strcmp(params->deviceinfo.Model, "ILCE-7RM5")) return 1;
-	if (!strcmp(params->deviceinfo.Model, "ILCE-9M2")) return 1;
-	if (!strcmp(params->deviceinfo.Model, "ILCE-9M3")) return 1;
-	if (!strcmp(params->deviceinfo.Model, "ILCE-1")) return 1;
-	if (!strcmp(params->deviceinfo.Model, "ILCE-1M2")) return 1;
-	/* https://github.com/gphoto/libgphoto2/issues/937#issuecomment-2014097435 */
-	// TODO: likely the two cameras below are ok now, and can have mode 3 enabled, needs testing.
-	// if (!strcmp(params->deviceinfo.Model, "ILCE-7C")) return 1;
-	// if (!strcmp(params->deviceinfo.Model, "ILCE-7M4")) return 1;
-	if (!strcmp(params->deviceinfo.Model, "ILX-LR1")) return 1;
-	if (!strcmp(params->deviceinfo.Model, "ZV-E1")) return 1;
-	// TODO add other mode 300 camera models
-	return 0;
-}
 
 
 /* Non PTP protocol functions */
@@ -5153,6 +5567,7 @@ uint16_t ptp_olympus_omd_capture (PTPParams* params);
 uint16_t ptp_olympus_omd_bulbstart (PTPParams* params);
 uint16_t ptp_olympus_omd_bulbend (PTPParams* params);
 uint16_t ptp_olympus_init_pc_mode (PTPParams* params);
+uint16_t ptp_olympus_exit_pc_mode (PTPParams* params);
 uint16_t ptp_olympus_sdram_image (PTPParams* params, unsigned char **data, unsigned int *size);
 
 
