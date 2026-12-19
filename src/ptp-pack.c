@@ -1759,8 +1759,8 @@ ptp_unpack_EOS_FocusInfoEx (PTPParams* params, const unsigned char** data, uint3
 	ptp_debug_data(params, *data, datasize);
 #endif
 
-	/* every selected focus_point gets an entry like "{N,N,N,N}," where N can be 5 chars long */
-	maxlen = 1 + focus_points_in_use * 26 + 2;
+	/* every selected focus_point gets an entry like "{N,N,N,N}," where N can be 6 chars long */
+	maxlen = 1 + focus_points_in_use * 30 + 2;
 	str = (char*)malloc( maxlen );
 	if (!str)
 		return NULL;
@@ -1777,7 +1777,7 @@ ptp_unpack_EOS_FocusInfoEx (PTPParams* params, const unsigned char** data, uint3
 		int16_t h = dtoh16a((*data) + focus_points_in_struct*0 + 20 + 2*i);
 
 		int n = snprintf(p, maxlen - (p - str), "{%d,%d,%d,%d},", x, y, w, h);
-		if (n < 0 || n > maxlen - (p - str)) {
+		if (n < 0 || (uint32_t)n >= maxlen - (uint32_t)(p - str)) {
 			ptp_error(params, "snprintf buffer overflow in %s", __func__);
 			break;
 		}
@@ -2017,8 +2017,8 @@ ptp_unpack_EOS_events (PTPParams *params, const unsigned char* data, unsigned in
 		e[i].u.info[0] = 0;
 		switch (ec) {
 		case PTP_EC_CANON_EOS_ObjectContentChanged:
-			if (size < PTP_cee_OA_Handle+1) {
-				ptp_debug (params, "%s size %d is smaller than %d", prefix, size, PTP_cee_OA_Handle+1);
+			if (size < PTP_cee_OA_Handle+4) {
+				ptp_debug (params, "%s size %d is smaller than %d", prefix, size, PTP_cee_OA_Handle+4);
 				break;
 			}
 			e[i].type = PTP_EOSEvent_ObjectContentChanged;
@@ -2185,7 +2185,7 @@ ptp_unpack_EOS_events (PTPParams *params, const unsigned char* data, unsigned in
 				/* 'normal' enumerated types */
 				switch (dpd->DataType) {
 #define XX( TYPE, CONV )\
-					if (sizeof(dpd->FORM.Enum.SupportedValue[j].TYPE)*dpd_count > xsize) {	\
+					if (4*dpd_count > xsize) {	\
 						ptp_debug (params, "%s size %lu does not match needed %u", prefix, sizeof(dpd->FORM.Enum.SupportedValue[j].TYPE)*dpd_count, xsize);	\
 						break;							\
 					}								\
@@ -2397,6 +2397,10 @@ ptp_unpack_EOS_events (PTPParams *params, const unsigned char* data, unsigned in
 				ptp_debug (params, INDENT "prop %04x is unknown", dpc);
 				ptp_debug_data (params, xdata, xsize);
 				/* custom func entries look like this on the 400D: '5 0 0 0 ?' = 4 bytes size + 1 byte data */
+				if (xsize < 4) {
+					dpd->DataType = PTP_DTC_UNDEF;
+					break;
+				}
 				xdata += 4;
 				xsize -= 4;
 				break;
@@ -2433,31 +2437,43 @@ ptp_unpack_EOS_events (PTPParams *params, const unsigned char* data, unsigned in
 			}
 			switch (dpd->DataType) {
 			case PTP_DTC_INT32:
+				if (xsize < 4)
+					break;
 				dpd->DefaultValue.i32 = dtoh32a(xdata);
 				dpd->CurrentValue.i32 = dtoh32a(xdata);
 				ptp_debug (params, INDENT "prop %x value == %d (i32)", dpc, dpd->CurrentValue.i32);
 				break;
 			case PTP_DTC_UINT32:
+				if (xsize < 4)
+					break;
 				dpd->DefaultValue.u32 = dtoh32a(xdata);
 				dpd->CurrentValue.u32 = dtoh32a(xdata);
 				ptp_debug (params, INDENT "prop %x value == 0x%08x (u32)", dpc, dpd->CurrentValue.u32);
 				break;
 			case PTP_DTC_INT16:
+				if (xsize < 2)
+					break;
 				dpd->DefaultValue.i16 = dtoh16a(xdata);
 				dpd->CurrentValue.i16 = dtoh16a(xdata);
 				ptp_debug (params, INDENT "prop %x value == %d (i16)", dpc, dpd->CurrentValue.i16);
 				break;
 			case PTP_DTC_UINT16:
+				if (xsize < 2)
+					break;
 				dpd->DefaultValue.u16 = dtoh16a(xdata);
 				dpd->CurrentValue.u16 = dtoh16a(xdata);
 				ptp_debug (params, INDENT "prop %x value == 0x%04x (u16)", dpc, dpd->CurrentValue.u16);
 				break;
 			case PTP_DTC_UINT8:
+				if (xsize < 1)
+					break;
 				dpd->DefaultValue.u8  = dtoh8a(xdata);
 				dpd->CurrentValue.u8  = dtoh8a(xdata);
 				ptp_debug (params, INDENT "prop %x value == 0x%02x (u8)", dpc, dpd->CurrentValue.u8);
 				break;
 			case PTP_DTC_INT8:
+				if (xsize < 1)
+					break;
 				dpd->DefaultValue.i8  = dtoh8a(xdata);
 				dpd->CurrentValue.i8  = dtoh8a(xdata);
 				ptp_debug (params, INDENT "prop %x value == %d (i8)", dpc, dpd->CurrentValue.i8);
@@ -2468,10 +2484,10 @@ ptp_unpack_EOS_events (PTPParams *params, const unsigned char* data, unsigned in
 				dpd->CurrentValue.str		= ptp_unpack_string(params, data, 0, &len);
 #else
 				free (dpd->DefaultValue.str);
-				dpd->DefaultValue.str = strdup( (char*)xdata );
+				dpd->DefaultValue.str = _eos_strndup(xdata, xsize);
 
 				free (dpd->CurrentValue.str);
-				dpd->CurrentValue.str = strdup( (char*)xdata );
+				dpd->CurrentValue.str = _eos_strndup(xdata, xsize);
 #endif
 				ptp_debug (params, INDENT "prop %x value == '%s' (str)", dpc, dpd->CurrentValue.str);
 				break;
