@@ -185,10 +185,10 @@ static mtpdevice_list_t *append_to_mtpdevice_list(mtpdevice_list_t *devlist,
 
   new_list_entry = (mtpdevice_list_t *) malloc(sizeof(mtpdevice_list_t));
   if (new_list_entry == NULL) {
-    return NULL;
+    return devlist; /* keep the existing list on allocation failure */
   }
   // Fill in USB device, if we *HAVE* to make a copy of the device do it here.
-  new_list_entry->device = newdevice;
+  new_list_entry->device = libusb_ref_device(newdevice);
   new_list_entry->bus_location = bus_location;
   new_list_entry->next = NULL;
 
@@ -220,6 +220,8 @@ static void free_mtpdevice_list(mtpdevice_list_t *devlist)
     mtpdevice_list_t *tmp = tmplist;
     tmplist = tmplist->next;
     // Do not free() the fields (ptp_usb, params)! These are used elsewhere.
+    // The list entry holds its own reference to the USB device.
+    libusb_unref_device(tmp->device);
     free(tmp);
   }
   return;
@@ -574,7 +576,7 @@ static LIBMTP_error_number_t get_mtp_usb_device_list(mtpdevice_list_t ** mtp_dev
         }
       }
     }
-    libusb_free_device_list (devs, 0);
+    libusb_free_device_list (devs, 1);
 
   /* If nothing was found we end up here. */
   if(*mtp_device_list == NULL) {
@@ -608,9 +610,12 @@ int LIBMTP_Check_Specific_Device(int busno, int devno)
 	continue;
     if (libusb_get_device_address(devs[i]) != devno)
 	continue;
-    if (probe_device_descriptor(devs[i], NULL))
-	return 1;
+    if (probe_device_descriptor(devs[i], NULL)) {
+      libusb_free_device_list (devs, 1);
+      return 1;
+    }
   }
+  libusb_free_device_list (devs, 1);
   return 0;
 }
 
@@ -665,6 +670,7 @@ LIBMTP_error_number_t LIBMTP_Detect_Raw_Devices(LIBMTP_raw_device_t ** devices,
   retdevs = (LIBMTP_raw_device_t *) malloc(sizeof(LIBMTP_raw_device_t) * devs);
   if (retdevs == NULL) {
     // Out of memory
+    free_mtpdevice_list(devlist);
     *devices = NULL;
     *numdevs = 0;
     return LIBMTP_ERROR_MEMORY_ALLOCATION;
@@ -2269,14 +2275,14 @@ LIBMTP_error_number_t configure_usb_device(LIBMTP_raw_device_t *device,
   }
   /* Device has gone since detecting raw devices! */
   if (!found) {
-    libusb_free_device_list (devs, 0);
+    libusb_free_device_list (devs, 1);
     return LIBMTP_ERROR_NO_DEVICE_ATTACHED;
   }
 
   /* Allocate structs */
   ptp_usb = (PTP_USB *) malloc(sizeof(PTP_USB));
   if (ptp_usb == NULL) {
-    libusb_free_device_list (devs, 0);
+    libusb_free_device_list (devs, 1);
     return LIBMTP_ERROR_MEMORY_ALLOCATION;
   }
   /* Start with a blank slate (includes setting device_flags to 0) */
@@ -2306,13 +2312,13 @@ LIBMTP_error_number_t configure_usb_device(LIBMTP_raw_device_t *device,
 				     &ptp_usb->intep);
 
   if (ptp_usb->inep_maxpacket > sizeof(PTPUSBBulkContainer)) {
-    libusb_free_device_list (devs, 0);
+    libusb_free_device_list (devs, 1);
     LIBMTP_ERROR("LIBMTP PANIC: Unable to find interface reports %d size of in endpoints, expected maximum %ld\n", ptp_usb->inep_maxpacket, sizeof(PTPUSBBulkContainer));
     free (ptp_usb);
     return LIBMTP_ERROR_CONNECTING;
   }
   if (err) {
-    libusb_free_device_list (devs, 0);
+    libusb_free_device_list (devs, 1);
     free (ptp_usb);
     LIBMTP_ERROR("LIBMTP PANIC: Unable to find interface & endpoints of device\n");
     return LIBMTP_ERROR_CONNECTING;
@@ -2325,7 +2331,7 @@ LIBMTP_error_number_t configure_usb_device(LIBMTP_raw_device_t *device,
   if (init_ptp_usb(params, ptp_usb, ldevice) < 0) {
     free (ptp_usb);
     LIBMTP_ERROR("LIBMTP PANIC: Unable to initialize device\n");
-    libusb_free_device_list (devs, 0);
+    libusb_free_device_list (devs, 1);
     return LIBMTP_ERROR_CONNECTING;
   }
 
@@ -2343,7 +2349,7 @@ LIBMTP_error_number_t configure_usb_device(LIBMTP_raw_device_t *device,
 
     if(init_ptp_usb(params, ptp_usb, ldevice) <0) {
       LIBMTP_ERROR("LIBMTP PANIC: Could not init USB on second attempt\n");
-      libusb_free_device_list (devs, 0);
+      libusb_free_device_list (devs, 1);
       free (ptp_usb);
       return LIBMTP_ERROR_CONNECTING;
     }
@@ -2353,7 +2359,7 @@ LIBMTP_error_number_t configure_usb_device(LIBMTP_raw_device_t *device,
     if ((ret = ptp_opensession(params, 1)) == PTP_ERROR_IO) {
       LIBMTP_ERROR("LIBMTP PANIC: failed to open session on second attempt\n");
       close_usb_after_failure(ptp_usb);
-      libusb_free_device_list (devs, 0);
+      libusb_free_device_list (devs, 1);
       free (ptp_usb);
       return LIBMTP_ERROR_CONNECTING;
     }
@@ -2371,7 +2377,7 @@ LIBMTP_error_number_t configure_usb_device(LIBMTP_raw_device_t *device,
 	    "(Return code %d)\n  Try to reset the device.\n",
 	    ret);
     close_usb_after_failure(ptp_usb);
-    libusb_free_device_list (devs, 0);
+    libusb_free_device_list (devs, 1);
     free (ptp_usb);
     return LIBMTP_ERROR_CONNECTING;
   }
@@ -2381,7 +2387,7 @@ LIBMTP_error_number_t configure_usb_device(LIBMTP_raw_device_t *device,
 
   /* OK configured properly */
   *usbinfo = (void *) ptp_usb;
-  libusb_free_device_list (devs, 0);
+  libusb_free_device_list (devs, 1);
   return LIBMTP_ERROR_NONE;
 }
 
