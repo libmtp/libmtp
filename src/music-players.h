@@ -4171,6 +4171,7 @@
   { "Garmin", 0x091e, "Fenix 7s Pro Sapphire Solar", 0x5116, DEVICE_FLAGS_ANDROID_BUGS },
   /* https://github.com/libmtp/libmtp/issues/194 */
   { "Garmin", 0x091e, "Fenix 7 Pro Solar", 0x5117, DEVICE_FLAGS_ANDROID_BUGS },
+  { "Garmin", 0x091e, "Fenix 7X Pro", 0x5118, DEVICE_FLAGS_ANDROID_BUGS },
   /* https://github.com/libmtp/libmtp/issues/440 */
   { "Garmin", 0x091e, "Vivoactive 5", 0x514a, DEVICE_FLAGS_ANDROID_BUGS },
   /*  https://github.com/libmtp/libmtp/issues/386 */
@@ -4180,6 +4181,7 @@
   /* https://github.com/libmtp/libmtp/issues/251 */
   { "Garmin", 0x091e, "Fenix 8 AMOLED", 0x51b8, DEVICE_FLAGS_ANDROID_BUGS },
   { "Garmin", 0x091e, "Fenix 8 Solar Sapphire", 0x51b5, DEVICE_FLAGS_ANDROID_BUGS },
+  { "Garmin", 0x091e, "Fenix 8 47mm Solar", 0x51b4, DEVICE_FLAGS_ANDROID_BUGS },
   { "Garmin", 0x091e, "Fenix 9 Pro", 0x5359, DEVICE_FLAGS_ANDROID_BUGS },
   /* https://github.com/libmtp/libmtp/issues/207 */
   { "Garmin", 0x091e, "Tactix 7 AMOLED", 0x51be, DEVICE_FLAGS_ANDROID_BUGS },
@@ -4193,16 +4195,27 @@
   { "Garmin", 0x091e, "Venu X1", 0x51fb, DEVICE_FLAGS_ANDROID_BUGS },
   /* https://github.com/libmtp/libmtp/issues/303 */
   { "Garmin", 0x091e, "Vivoactive 6", 0x5211, DEVICE_FLAGS_ANDROID_BUGS },
+  { "Garmin", 0x091e, "Fenix 8 Pro", 0x5217, DEVICE_FLAGS_ANDROID_BUGS },
   /* https://github.com/libmtp/libmtp/issues/426 */
   { "Garmin", 0x091e, "Edge 550", 0x5219, DEVICE_FLAGS_ANDROID_BUGS },
   { "Garmin", 0x091e, "Edge 850", 0x521a, DEVICE_FLAGS_ANDROID_BUGS },
   /* https://sourceforge.net/p/libmtp/feature-requests/314/ */
   { "Garmin", 0x091e, "Venu 4", 0x5223, DEVICE_FLAGS_ANDROID_BUGS },
   { "Garmin", 0x091e, "Venu 4 - 41mm", 0x5224, DEVICE_FLAGS_ANDROID_BUGS },
+  { "Garmin", 0x091e, "Fenix E", 0x523a, DEVICE_FLAGS_ANDROID_BUGS },
   /* https://github.com/libmtp/libmtp/issues/309 */
   { "Garmin", 0x091e, "Instinct 3 Solar", 0x5297, DEVICE_FLAGS_ANDROID_BUGS },
+  { "Garmin", 0x091e, "Tactix 8 Solar 51mm", 0x52a8, DEVICE_FLAGS_ANDROID_BUGS },
   /* https://sourceforge.net/p/libmtp/bugs/1960/ */
   { "Garmin", 0x091e, "International zumo XT3", 0x52ae, DEVICE_FLAGS_ANDROID_BUGS },
+  { "Garmin", 0x091e, "Approach S72 47mm", 0x530b, DEVICE_FLAGS_ANDROID_BUGS },
+  { "Garmin", 0x091e, "Fenix 9 Pro 43mm", 0x5358, DEVICE_FLAGS_ANDROID_BUGS },
+  { "Garmin", 0x091e, "Fenix 9 Pro 51mm", 0x535a, DEVICE_FLAGS_ANDROID_BUGS },
+  { "Garmin", 0x091e, "Fenix 9 Pro Solar 47mm", 0x535b, DEVICE_FLAGS_ANDROID_BUGS },
+  { "Garmin", 0x091e, "Fenix 9 Pro Solar 51mm", 0x535c, DEVICE_FLAGS_ANDROID_BUGS },
+  { "Garmin", 0x091e, "Fenix 9 43mm", 0x540d, DEVICE_FLAGS_ANDROID_BUGS },
+  { "Garmin", 0x091e, "Fenix 9 47mm", 0x540e, DEVICE_FLAGS_ANDROID_BUGS },
+  { "Garmin", 0x091e, "Enduro 4", 0x5431, DEVICE_FLAGS_ANDROID_BUGS },
 
   /*
    * Wacom
