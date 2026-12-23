@@ -3733,7 +3733,8 @@
   /* 2046=(MIDI), 2048=(MIDI+ADB) */
   /* https://github.com/libmtp/libmtp/issues/191 */
   { "Amazon", 0x1949, "Kindle Scribe 32GB", 0x9981,
-      DEVICE_FLAGS_ANDROID_BUGS },
+      /* A USB reset on close makes the Kindle leave USB mode until it is replugged. */
+      DEVICE_FLAGS_ANDROID_BUGS & ~DEVICE_FLAG_FORCE_RESET_ON_CLOSE },
 
   /*
    * Barnes&Noble
